@@ -12,12 +12,12 @@ Load a fixed release, never a branch, and let the browser check the hash. Each r
 <script type="importmap">
 {
   "imports": {
-    "shroud-reader": "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.2.1/src/shroud-reader.js",
-    "fzstd": "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.2.1/vendor/fzstd.js"
+    "shroud-reader": "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.3.0/src/shroud-reader.js",
+    "fzstd": "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.3.0/vendor/fzstd.js"
   },
   "integrity": {
-    "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.2.1/src/shroud-reader.js": "sha384-dxffOwh50dgRT5pDvSfCvG9xdGWU143fMqw2bBEcmq1PIMT4iWtGonItDn4H2QYl",
-    "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.2.1/vendor/fzstd.js": "sha384-/9U+PI4QddC9gB4/70Oc1Jky1kqgNYz0C+Bne06NjReFT5QhWw5R7nz2a+sIGmQ9"
+    "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.3.0/src/shroud-reader.js": "sha384-vPk9y1waWbJQhLNr+a8Otm/7aEgBmLYQmDZ2tKi4GLdAYZSXmKp5pxIS4a/iMjxw",
+    "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.3.0/vendor/fzstd.js": "sha384-/9U+PI4QddC9gB4/70Oc1Jky1kqgNYz0C+Bne06NjReFT5QhWw5R7nz2a+sIGmQ9"
   }
 }
 </script>
@@ -86,7 +86,7 @@ Without a decoder you still get header, directory and raw blocks; compressed blo
 |---|---|---|
 | 1 | `readKsd(bytes, { zstd, limits })` | `{ header, blocks, directory }`; throws `KsdError` |
 | 1a | `readKsdAsync(bytes, { zstd, limits })` | same, for asynchronous decoders |
-| 1b | `LIMITS`, `KsdError` | default safety limits, error type for broken files |
+| 1b | `LIMITS`, `KsdError`, `MESSAGES_DE` | default safety limits; error type for broken files with stable `code`, English `message` and German `message_de` |
 | 2 | `readHeader(bytes)` | header fields |
 | 3 | `readDirectory(bytes)` | `{ offset, entries: [{ name, offset, length, hash }] }` |
 | 4 | `zstdFrame(bytes, at)` | `{ length, contentSize }` of one zstd frame |
@@ -95,11 +95,16 @@ Without a decoder you still get header, directory and raw blocks; compressed blo
 | 7 | `fogOfWar(save)` | `{ width, height, cells, revealed }` |
 | 8 | `entities(save, { items })` | what the game shows: `readCharacter` or `readWorld` |
 | 9 | `readCharacter(save)` | `{ character: { name }, markers, fog, knowledge }` |
-| 10 | `readWorld(save, { items })` | `{ world: { name }, names, bases, containers, sections }` |
-| 11 | `markers(data)` | map markers: colour, symbol, text, x, z |
+| 10 | `readWorld(save, { items })` | `{ world: { name }, names, bases, objects, containers, sections }` |
+| 11 | `markers(data)` | map markers: colour, symbol, text, x, y, z (metres; y is 0 in all saves seen) |
 | 12 | `knowledge(data)` | codex ids with flags: known, made, seen |
-| 13 | `customNames(data)` | your own names for chests and altars |
-| 14 | `containers(data, items)` | chests and workstations with slots; needs a set of valid item ids |
+| 13 | `customNames(data)` | your own names for chests, altars and signs (sign texts may contain line breaks) |
+| 14 | `containers(data, items)` | chests and workstations with slots and `typ_hash`; needs a set of valid item ids |
+| 15 | `bases(save, names)` | per base: name, guid, level (`stufe` 1 to 4), `min`, `max`, `mitte` in metres, edge length `baugebiet_m` |
+| 16 | `namedObjects(save)` | every named object with `kind`: `basis`, `behaelter`, `schild` or null, plus `typ_hash` |
+| 17 | `CONTAINER_TYPES` | type hash to kind of container, filled as hashes get matched in the game |
+
+Coordinates: x and z in metres, the same system as the markers. y is height in metres; its zero point is not known yet, so compare heights only with each other.
 
 ## Example page
 

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.0 - 2026-12-14
+
+From the first feedback, checked against a real world (12 bases).
+
+1. `bases()`: name, GUID, level (`stufe`), bounding box `min`, `max`, `mitte` in metres and `baugebiet_m`, read from the base block head and its entry in `entity_chunk00`. `readWorld().bases` uses it.
+2. `namedObjects()`: every named object with `kind` (`basis`, `behaelter`, `schild`) and `typ_hash`. `readWorld().objects` uses it.
+3. `containers()` returns `typ_hash` and `art`; `CONTAINER_TYPES` maps hashes once they are matched in the game.
+4. Coordinates documented: x, z in metres shared by markers and bases, y height in metres with unknown zero point.
+5. Example page shows base names, level and build area.
+
+## 0.2.2 - 2026-12-14
+
+Fixes from the first feedback (Nebeltüte 1.6.0).
+
+1. Block regions follow offset order, not directory order; an unsorted directory no longer empties blocks.
+2. A marker with height no longer ends the marker list; markers carry `y`.
+3. `readDirectory` honours `opts.limits`.
+4. Without a zstd decoder compressed blocks carry `error` with code `NO_ZSTD` instead of staying silently empty.
+5. `KsdError` has a stable `code` and a German `message_de`; `message` is unchanged. Blocks carry `errorCode`. New export `MESSAGES_DE`.
+6. Comment on `knowledge` names bit 2 (made).
+
 ## 0.2.1 - 2026-12-14
 
 1. Safety limits (`LIMITS`) for file size, block count and unpacked size; problems come out as `KsdError`, unreadable blocks carry `error`.

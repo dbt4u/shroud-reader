@@ -77,7 +77,7 @@ function renderFriendly() {
     mist('Die Flamme', 'Flammenstufe und Altäre sind noch nicht gedeutet.'),
     mist('Überlebende'),
     { label: 'Basen', badge: wo.bases.length, color: '#9fd36b',
-      items: wo.bases.map((b, i) => ({ text: `Basis ${i + 1}`, title: `${fmt(Math.round(b.size / 1024))} KB Bauwerk` })) },
+      items: wo.bases.map((b, i) => ({ text: `${b.name ?? `Basis ${i + 1}`}${b.stufe ? ` · Stufe ${b.stufe}` : ""}`, title: b.mitte ? `${b.baugebiet_m} m Baugebiet, Mitte ${Math.round(b.mitte.x)} / ${Math.round(b.mitte.z)}, ${fmt(Math.round(b.size / 1024))} KB Bauwerk` : `${fmt(Math.round(b.size / 1024))} KB Bauwerk` })) },
     { label: 'Truhen und Werkstätten', badge: named.length + ' mit Namen', color: '#f3d2a8',
       title: 'Behälter, denen du einen Namen gegeben hast', items: named },
   ] });

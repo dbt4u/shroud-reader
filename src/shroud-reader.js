@@ -2,7 +2,7 @@
 // No dependencies. zstd decompression is passed in (see README).
 // SPDX-License-Identifier: MIT
 
-export const VERSION = '0.2.1';
+export const VERSION = '0.3.0';
 
 /**
  * Safety limits. A save file is untrusted input: these caps keep broken or crafted
@@ -15,9 +15,28 @@ export const LIMITS = Object.freeze({
   totalSize: 512 * 2 ** 20, // 512 MiB unpacked per file
 });
 
-/** Every problem with the file itself is reported as KsdError. */
+/** German texts for KsdError codes. */
+export const MESSAGES_DE = {
+  NO_SV2C: 'keine .ksd-Datei (SV2C-Kopf fehlt)',
+  ZSTD_TRUNCATED: 'zstd-Frame abgeschnitten',
+  ZSTD_INVALID: 'ungültiger zstd-Block',
+  FILE_TOO_LARGE: 'Datei größer als erlaubt',
+  TOO_MANY_BLOCKS: 'zu viele Blöcke',
+  BLOCK_SIZE: 'Block hat eine unerwartete Größe',
+  TOTAL_SIZE: 'Spielstand entpackt größer als erlaubt',
+  NO_ZSTD: 'kein zstd-Decoder übergeben',
+  BROKEN: 'beschädigte .ksd-Datei',
+};
+
+/**
+ * Every problem with the file itself is reported as KsdError.
+ * `code` is stable, `message` stays English, `message_de` is the German text.
+ */
 export class KsdError extends Error {
-  constructor(message, cause) { super(message, cause ? { cause } : undefined); this.name = 'KsdError'; }
+  constructor(message, cause, code = 'BROKEN') {
+    super(message, cause ? { cause } : undefined);
+    this.name = 'KsdError'; this.code = code; this.message_de = MESSAGES_DE[code] ?? MESSAGES_DE.BROKEN;
+  }
 }
 
 const SV2C = 0x43325653; // "SV2C" little endian
@@ -37,7 +56,7 @@ const lim = (opts) => ({ ...LIMITS, ...(opts?.limits || {}) });
 /** Parse the 48 byte SV2C file header. */
 export function readHeader(bytes) {
   const b = u8(bytes), v = view(b);
-  if (b.length < 0x30 || v.getUint32(0, true) !== SV2C) throw new KsdError('not a .ksd file (SV2C header missing)');
+  if (b.length < 0x30 || v.getUint32(0, true) !== SV2C) throw new KsdError('not a .ksd file (SV2C header missing)', undefined, 'NO_SV2C');
   return {
     magic: 'SV2C',
     version: v.getUint16(4, true),
@@ -57,9 +76,9 @@ export function readHeader(bytes) {
  * Each entry: u32 name pointer (relative to the entry), u32 name length,
  * u32 block offset, u32 region length, u32 hash. Names follow without separators.
  */
-export function readDirectory(bytes, count = readHeader(bytes).blockCount) {
+export function readDirectory(bytes, count = readHeader(bytes).blockCount, opts) {
   const b = u8(bytes), v = view(b), n = count;
-  if (!(n > 0) || n > LIMITS.blockCount || 20 * n > b.length - 0x30) return null;
+  if (!(n > 0) || n > lim(opts).blockCount || 20 * n > b.length - 0x30) return null;
   // names are at most 256 bytes each, so the directory starts within this window
   const lowest = Math.max(0x30, b.length - 20 * n - 256 * n);
   for (let p = b.length - 20 * n; p >= lowest; p--) {
@@ -91,7 +110,7 @@ export function zstdFrame(bytes, at = 0) {
   const fcsFlag = fhd >> 6, single = (fhd >> 5) & 1, checksum = (fhd >> 2) & 1, dictFlag = fhd & 3;
   let p = at + 5 + (single ? 0 : 1) + [0, 1, 2, 4][dictFlag];
   const fcsSize = [single ? 1 : 0, 2, 4, 8][fcsFlag];
-  if (p + fcsSize > b.length) throw new KsdError('truncated zstd frame header');
+  if (p + fcsSize > b.length) throw new KsdError('truncated zstd frame header', undefined, 'ZSTD_TRUNCATED');
   let contentSize = null;
   if (fcsSize === 1) contentSize = b[p];
   else if (fcsSize === 2) contentSize = v.getUint16(p, true) + 256;
@@ -99,31 +118,34 @@ export function zstdFrame(bytes, at = 0) {
   else if (fcsSize === 8) contentSize = v.getUint32(p, true) + v.getUint32(p + 4, true) * 2 ** 32;
   p += fcsSize;
   for (;;) {
-    if (p + 3 > b.length) throw new KsdError('truncated zstd frame');
+    if (p + 3 > b.length) throw new KsdError('truncated zstd frame', undefined, 'ZSTD_TRUNCATED');
     const h = b[p] | (b[p + 1] << 8) | (b[p + 2] << 16);
     const last = h & 1, type = (h >> 1) & 3, size = h >>> 3;
-    if (type === 3) throw new KsdError('invalid zstd block');
+    if (type === 3) throw new KsdError('invalid zstd block', undefined, 'ZSTD_INVALID');
     p += 3 + (type === 1 ? 1 : size);
-    if (p > b.length) throw new KsdError('truncated zstd frame');
+    if (p > b.length) throw new KsdError('truncated zstd frame', undefined, 'ZSTD_TRUNCATED');
     if (last) break;
   }
   if (checksum) p += 4;
-  if (p > b.length) throw new KsdError('truncated zstd frame');
+  if (p > b.length) throw new KsdError('truncated zstd frame', undefined, 'ZSTD_TRUNCATED');
   return { length: p - at, contentSize };
 }
 
 function parse(bytes, opts) {
   const L = lim(opts);
   const b = u8(bytes);
-  if (b.length > L.fileSize) throw new KsdError(`file larger than ${L.fileSize} bytes`);
+  if (b.length > L.fileSize) throw new KsdError(`file larger than ${L.fileSize} bytes`, undefined, 'FILE_TOO_LARGE');
   const v = view(b);
   const header = readHeader(b);
-  if (header.blockCount > L.blockCount) throw new KsdError(`too many blocks (${header.blockCount})`);
-  const directory = readDirectory(b, header.blockCount);
+  if (header.blockCount > L.blockCount) throw new KsdError(`too many blocks (${header.blockCount})`, undefined, 'TOO_MANY_BLOCKS');
+  const directory = readDirectory(b, header.blockCount, opts);
   const starts = (directory ? directory.entries.map((e) => e.offset) : scanBlocks(b, header.headerLength)).slice(0, L.blockCount);
   const end = directory ? directory.offset : b.length;
+  // directory order need not be offset order: a block ends at the next higher start
+  const sorted = [...new Set(starts)].sort((a, c) => a - c);
+  const nextStart = (o) => { const k = sorted.findIndex((x) => x > o); return k < 0 ? end : sorted[k]; };
   const blocks = starts.map((o, i) => {
-    const regionEnd = Math.max(o, Math.min(starts[i + 1] ?? end, end));
+    const regionEnd = Math.max(o, Math.min(nextStart(o), end));
     const blk = {
       index: i, name: directory?.entries[i]?.name ?? null, offset: o,
       type: b[o + 8], flag: b[o + 9], key: o + 14 <= b.length ? v.getUint32(o + 10, true) : 0,
@@ -136,8 +158,8 @@ function parse(bytes, opts) {
         const f = zstdFrame(b, z);
         blk.frame = b.subarray(z, z + f.length);
         blk.size = f.contentSize;
-        if (f.contentSize != null && f.contentSize > L.blockSize) blk.error = `block declares ${f.contentSize} bytes, above the limit`;
-      } catch (e) { blk.error = e.message; }
+        if (f.contentSize != null && f.contentSize > L.blockSize) { blk.error = `block declares ${f.contentSize} bytes, above the limit`; blk.errorCode = 'BLOCK_SIZE'; }
+      } catch (e) { setError(blk, e); }
     } else {
       blk.data = b.subarray(Math.min(z, regionEnd), regionEnd);
       blk.size = blk.data.length;
@@ -149,8 +171,8 @@ function parse(bytes, opts) {
 
 function checkUnpacked(blk, data, L, total) {
   if (!(data instanceof Uint8Array)) data = u8(data);
-  if (data.length > L.blockSize || (blk.size != null && data.length !== blk.size)) throw new KsdError(`block ${blk.name ?? blk.index}: unexpected size ${data.length}`);
-  if (total + data.length > L.totalSize) throw new KsdError('save unpacks to more than the total size limit');
+  if (data.length > L.blockSize || (blk.size != null && data.length !== blk.size)) throw new KsdError(`block ${blk.name ?? blk.index}: unexpected size ${data.length}`, undefined, 'BLOCK_SIZE');
+  if (total + data.length > L.totalSize) throw new KsdError('save unpacks to more than the total size limit', undefined, 'TOTAL_SIZE');
   return data;
 }
 
@@ -158,32 +180,37 @@ function checkUnpacked(blk, data, L, total) {
  * Read a whole .ksd file.
  * @param {Uint8Array|ArrayBuffer} bytes
  * @param {{zstd?: (frame: Uint8Array) => Uint8Array, limits?: object}} [opts] zstd decompressor;
- *   without it compressed blocks keep `data: null` and only their frame is returned.
+ *   without it compressed blocks keep `data: null`, their frame and `error` code NO_ZSTD.
  * Blocks that cannot be read carry `error` instead of `data`; a broken header throws KsdError.
  */
 export function readKsd(bytes, opts = {}) {
   let ksd;
-  try { ksd = parse(bytes, opts); } catch (e) { throw e instanceof KsdError ? e : new KsdError('broken .ksd file: ' + e.message, e); }
+  try { ksd = parse(bytes, opts); } catch (e) { throw e instanceof KsdError ? e : new KsdError('broken .ksd file: ' + e.message, e, 'BROKEN'); }
   if (opts.zstd) {
     let total = 0;
     for (const blk of ksd.blocks) {
       if (!blk.frame || blk.error) continue;
-      try { blk.data = checkUnpacked(blk, opts.zstd(blk.frame), ksd.limits, total); total += blk.data.length; } catch (e) { blk.error = e.message; }
+      try { blk.data = checkUnpacked(blk, opts.zstd(blk.frame), ksd.limits, total); total += blk.data.length; } catch (e) { setError(blk, e); }
     }
-  }
+  } else if (!opts.deferZstd) noZstd(ksd);
   return ksd;
+}
+
+function setError(blk, e) { blk.error = e.message; blk.errorCode = e.code ?? 'BROKEN'; }
+function noZstd(ksd) {
+  for (const blk of ksd.blocks) if (blk.frame && !blk.error) { blk.error = 'no zstd decoder given'; blk.errorCode = 'NO_ZSTD'; }
 }
 
 /** Like readKsd, for asynchronous decoders such as DecompressionStream. */
 export async function readKsdAsync(bytes, opts = {}) {
-  const ksd = readKsd(bytes, { ...opts, zstd: undefined });
+  const ksd = readKsd(bytes, { ...opts, zstd: undefined, deferZstd: true });
   if (opts.zstd) {
     let total = 0;
     for (const blk of ksd.blocks) {
       if (!blk.frame || blk.error) continue;
-      try { blk.data = checkUnpacked(blk, await opts.zstd(blk.frame), ksd.limits, total); total += blk.data.length; } catch (e) { blk.error = e.message; }
+      try { blk.data = checkUnpacked(blk, await opts.zstd(blk.frame), ksd.limits, total); total += blk.data.length; } catch (e) { setError(blk, e); }
     }
-  }
+  } else noZstd(ksd);
   return ksd;
 }
 
@@ -260,7 +287,8 @@ export const MARKER_SYMBOLS = {
 
 /**
  * Map markers from character_data. Records follow each other without gaps:
- * u8 colour · u32 symbol · u8 text length · text · i64 x · i64 height · i64 z (32.32 fixed point).
+ * u8 colour · u32 symbol · u8 text length · text · i64 x · i64 y (height) · i64 z (32.32 fixed point).
+ * In all saves seen so far the game writes y = 0; a marker with height is kept and reported with `y`.
  */
 export function markers(data) {
   if (!data) return [];
@@ -273,18 +301,18 @@ export function markers(data) {
     let text;
     try { text = utf8(data.subarray(i + 6, e)); } catch { break; }
     const x = Number(v.getBigInt64(e, true)) / 2 ** 32;
-    const y = v.getBigInt64(e + 8, true);
+    const y = Number(v.getBigInt64(e + 8, true)) / 2 ** 32;
     const z = Number(v.getBigInt64(e + 16, true)) / 2 ** 32;
-    if (!(colour < 8 && y === 0n && x > 0 && z > 0 && x < 2 ** 14 && z < 2 ** 14)) break;
+    if (!(colour < 8 && Math.abs(y) < 2 ** 14 && x > 0 && z > 0 && x < 2 ** 14 && z < 2 ** 14)) break;
     const symbol = hex(data.subarray(i + 1, i + 5));
     out.push({ nr: out.length + 1, farbe: colour, symbol, symbol_name: MARKER_SYMBOLS[symbol] ?? null,
-      text, x: Math.round(x * 1000) / 1000, z: Math.round(z * 1000) / 1000, offset: i });
+      text, x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000, z: Math.round(z * 1000) / 1000, offset: i });
     i = e + 24;
   }
   return out;
 }
 
-/** Knowledge (codex): u32 1 · u32 n · n × u32 id · n × u32 flags. Bit 1 known/collected, bit 4 seen. */
+/** Knowledge (codex): u32 1 · u32 n · n × u32 id · n × u32 flags. Bit 1 known/collected, bit 2 made, bit 4 seen. */
 export function knowledge(data) {
   if (!data || data.length < 8) return null;
   const v = dv(data), n = v.getUint32(4, true);
@@ -342,11 +370,70 @@ export function containers(data, items, names = {}) {
         last = r.platz; q += r.len;
       }
       const id = key.subarray(0, 6).some((x) => x) ? hex(key) : '@' + (p - 11);
-      out.push({ id, name: names[hex(key)] ?? null, typ, plaetze: cap, belegt: slots.length, slots, offset: p - 11 });
+      const k = p - 11, tagged = k >= 5 && data[k - 5] === 0x09;
+      const typ_hash = tagged ? hex(data.subarray(k - 4, k)) : null;
+      out.push({ id, name: names[hex(key)] ?? null, typ, typ_hash, art: CONTAINER_TYPES[typ_hash] ?? null, plaetze: cap, belegt: slots.length, slots, offset: p - 11 });
       p = q;
       continue;
     }
     p++;
+  }
+  return out;
+}
+
+/**
+ * Known container type hashes (u32 before the name key, after kind byte 0x09).
+ * Seen in saves, meaning still to be matched in the game; extend when known.
+ */
+export const CONTAINER_TYPES = {};
+
+/**
+ * Bases. Block `baseNN` starts with GUID (16 bytes) and 6 × u32 bounding box
+ * min x, y, z, max x, y, z in half metres (y is height, zero point unknown).
+ * entity_chunk00 holds per base: 0x20 · GUID · u8 level (altar 1 to 4) · 8 byte name key.
+ * Edge length is 40 m × level. x and z use the same metres as the markers.
+ */
+export function bases(ksd, names = {}) {
+  const ent = block(ksd, 'entity_chunk00');
+  const index = new Map();
+  if (ent) for (let p = 1; p + 25 <= ent.length; p++) if (ent[p - 1] === 0x20 && ent[p + 16] >= 1 && ent[p + 16] <= 4) index.set(hex(ent.subarray(p, p + 16)), p);
+  return ksd.blocks.filter((x) => /^base\d+$/.test(x.name)).map((x) => {
+    const out = { block: x.name, name: null, guid: null, stufe: null, min: null, max: null, mitte: null, baugebiet_m: null, size: x.size };
+    const d = x.data;
+    if (!d || d.length < 40) return out;
+    const v = dv(d), c = [0, 1, 2, 3, 4, 5].map((i) => v.getUint32(16 + 4 * i, true) / 2);
+    out.guid = hex(d.subarray(0, 16));
+    out.min = { x: c[0], y: c[1], z: c[2] }; out.max = { x: c[3], y: c[4], z: c[5] };
+    out.mitte = { x: (c[0] + c[3]) / 2, y: (c[1] + c[4]) / 2, z: (c[2] + c[5]) / 2 };
+    out.baugebiet_m = c[3] - c[0];
+    const p = index.get(out.guid);
+    if (p != null) {
+      out.stufe = ent[p + 16];
+      const key = ent.subarray(p + 17, p + 25);
+      if (key.some((b) => b)) out.name = names[hex(key)] ?? null;
+    }
+    return out;
+  });
+}
+
+/**
+ * Named objects in entity_chunk00: every place a custom_strings key is used.
+ * kind: 'basis' (0x20 · GUID · level before the key), 'behaelter' (0x09 · u32 type hash),
+ * 'schild' (0x01 · u32 type hash, text is the sign), null when unknown (e.g. the player).
+ */
+export function namedObjects(ksd, names = customNames(block(ksd, 'custom_strings'))) {
+  const ent = block(ksd, 'entity_chunk00'), out = [];
+  if (!ent) return out;
+  const keys = new Map(Object.keys(names).map((k) => [k, names[k]]));
+  for (let p = 5; p + 8 <= ent.length; p++) {
+    const key = hex(ent.subarray(p, p + 8));
+    if (!keys.has(key) || key === '0000000000000000') continue;
+    let kind = null, typ_hash = null;
+    if (p >= 18 && ent[p - 18] === 0x20 && ent[p - 1] >= 1 && ent[p - 1] <= 4) kind = 'basis';
+    else if (ent[p - 5] === 0x09) { kind = 'behaelter'; typ_hash = hex(ent.subarray(p - 4, p)); }
+    else if (ent[p - 5] === 0x01) { kind = 'schild'; typ_hash = hex(ent.subarray(p - 4, p)); }
+    out.push({ name: keys.get(key), key, kind, typ_hash, offset: p });
+    p += 7;
   }
   return out;
 }
@@ -374,7 +461,8 @@ export function readWorld(ksd, opts = {}) {
     header: ksd.header,
     world: { name: meta ? lpString(meta, 16)?.text ?? null : null, guid: meta ? hex(meta.subarray(0, 16)) : null, saved_at: ksd.header.time },
     names,
-    bases: ksd.blocks.filter((x) => /^base\d+$/.test(x.name)).map((x) => ({ name: x.name, size: x.size })),
+    bases: bases(ksd, names),
+    objects: namedObjects(ksd, names),
     containers: containers(block(ksd, 'entity_chunk00'), opts.items, names),
     sections: ksd.blocks.map((x) => ({ name: x.name, type: x.type, size: x.size })),
   };

@@ -52,7 +52,7 @@ gegen die Python-Auswertung geprüft · ◐ teilweise · ○ offen.
 
 ### 3.2 Entitäten
 
-| # | Entität | Spielstand | Stand 0.2.1 | Ziel v1 |
+| # | Entität | Spielstand | Stand 0.3.0 | Ziel v1 |
 |---|---|---|---|---|
 | 1 | Name, GUID, Speicherzeit | beide | ✓ | ✓ |
 | 2 | Marker (Farbe, Symbol, Text, Position) | Charakter | ✓ | ✓, alle Symbole benannt |
@@ -61,12 +61,19 @@ gegen die Python-Auswertung geprüft · ◐ teilweise · ○ offen.
 | 5 | Geschichten, Sets, Tutorial | Charakter | ○ | ✓ über Katalog |
 | 6 | Rucksack und Ausrüstung | Charakter | ○ | ◐ |
 | 7 | Eigene Namen | Welt | ✓ | ✓ |
-| 8 | Basen | Welt | ◐ nur Größe | ◐ |
-| 9 | Truhen und Werkstätten mit Inhalt | Welt | ✓ mit Gegenstandsliste | ✓ |
+| 8 | Basen | Welt | ✓ Name, Stufe, Lage, Baugebiet | ✓ |
+| 9 | Truhen und Werkstätten mit Inhalt | Welt | ✓ mit Gegenstandsliste, Typ-Hash | ✓, Typ-Hashes benannt |
+| 9a | Benannte Objekte (Basis, Behälter, Schild) | Welt | ✓ | ✓ |
 | 10 | Quests | Welt | ○ | ✓ über Katalog |
 | 11 | Flammenaltäre und Flammenstufe | Welt | ○ | ◐ |
 | 12 | Überlebende | Welt | ○ | ◐ |
 | 13 | Einstellungen (Schwierigkeit) | Welt | ○ | ✓ |
+
+### 3.2a Koordinaten
+
+1. x und z in Metern, Marker und Basen im selben System. Geprüft: Zu jeder Basismitte liegt ein eigener Marker 3 bis 600 m entfernt.
+2. y ist die Höhe in Metern. Basen speichern halbe Meter, die Library rechnet um. Der Nullpunkt ist noch unbekannt (Beispielwelt 770 bis 2022 m), Höhen also nur untereinander vergleichen.
+3. Marker haben ein Höhenfeld, das Spiel schreibt dort bisher immer 0.
 
 ### 3.3 Kataloge von außen
 
@@ -121,10 +128,11 @@ was die Library liefert, und bleibt bewusst klein. Größere Anwendungen
 |---|---|---|
 | 1 | 0.1 | Datei-Ebene, erste Beispielseite |
 | 2 | 0.2 | Entitäten, Flammenblut-Ansicht, Härtung, Prüfsummen |
-| 3 | 0.3 | Kataloge von außen: Geschichten, Sets, Tutorial, Quests |
-| 4 | 0.4 | Einstellungen, Flamme, Überlebende, Rucksack, soweit gedeutet |
-| 5 | 0.5 | API-Feldnamen festlegen, Doku je Funktion, npm-Paket |
-| 6 | 1.0 | stabile API, signierte Tags, erste Anwendung (basis-raster) läuft darauf |
+| 3 | 0.3 | Basen mit Stufe und Lage, benannte Objekte, Typ-Hashes, Höhe (aus dem ersten Feedback) |
+| 4 | 0.4 | Kataloge von außen: Geschichten, Sets, Tutorial, Quests |
+| 5 | 0.5 | Einstellungen, Flamme, Überlebende, Rucksack, soweit gedeutet |
+| 6 | 0.6 | API-Feldnamen festlegen, Doku je Funktion, npm-Paket |
+| 7 | 1.0 | stabile API, signierte Tags, erste Anwendung (basis-raster) läuft darauf |
 
 ## 9 Abgrenzung
 
