@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Run: node test/test.js <folder with .ksd files>
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';

@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: MIT */
+  html,body{margin:0;height:100%;background:#0b0f0c;color:#dfe9e0;font:15px/1.5 system-ui,sans-serif}
+main{max-width:760px;padding:24px}
+h1{font-size:26px;color:#ffd27a;margin:0 0 4px}
+p{margin:6px 0 14px;color:#9fb3a2}
+a{color:#7fd1ff}
+.drops{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.drop{border:2px dashed #7be08a88;border-radius:10px;padding:22px 16px;text-align:center;cursor:pointer;color:#bff5c6}
+.drop b{display:block;font-size:17px;color:#ffd27a;margin-bottom:4px}
+.drop small{color:#9fb3a2}
+.drop.over{background:#7be08a22;border-color:#7be08a}
+.drop.ok{border-style:solid;border-color:#7be08a}
+.drop .st{display:block;margin-top:6px;color:#e8ffe9}
+#msg{margin-top:12px;color:#ffb366;min-height:1.5em}
+#fog{display:none;margin-top:16px;width:min(100%,640px);image-rendering:pixelated;border:1px solid #333;border-radius:6px}
+code{color:#cdeeff}
+footer{max-width:760px;padding:8px 24px 24px;font-size:12.5px;color:#7d8f80}footer a{color:#9fb3a2}

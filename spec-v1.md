@@ -1,0 +1,133 @@
+# shroud-reader: Spezifikation v1
+
+```text
+spec-v1
+├── 1 Ziel
+├── 2 Grundsätze
+├── 3 Umfang v1
+│   ├── 3.1 Datei-Ebene
+│   ├── 3.2 Entitäten
+│   └── 3.3 Kataloge von außen
+├── 4 API und Stabilität
+├── 5 Sicherheit
+├── 6 Lizenzen
+├── 7 Beispielseite
+├── 8 Versionen bis 1.0
+└── 9 Abgrenzung
+```
+
+Stand: 2026-12-14, Version 0.2.1. Offene Arbeit steht im Kanban, nicht hier.
+
+## 1 Ziel
+
+Eine kleine, freie JavaScript-Library, die Enshrouded-Spielstände (`.ksd`) liest
+und als Entitäten liefert, wie man sie aus dem Spiel kennt: Welt, Charakter,
+Tagebuch. Grundlage für Anwendungen wie die Nebeltüte, in der jeder sein eigenes
+Reisetagebuch führt.
+
+## 2 Grundsätze
+
+| # | Grundsatz | Bedeutung |
+|---|---|---|
+| 1 | Nur lesen | Die Library schreibt nie in einen Spielstand. |
+| 2 | Lokal | Spielstände verlassen das Gerät nicht. Keine Netzzugriffe in `src/`. |
+| 3 | Ohne Abhängigkeiten | `src/` kommt ohne Pakete aus. Den zstd-Entpacker reicht die Anwendung herein. |
+| 4 | Browser und Node | Ein ES-Modul für beide, Node ab 22.15 mit eingebautem zstd. |
+| 5 | Unabhängig | Codeberg ist das Original, GitHub ein gleichrangiger Spiegel, synchron über den Client. |
+| 6 | Keine Spieldaten | Das Repo enthält keine Dateien oder Texte von Keen Games. Namen kommen über Kataloge von außen (3.3). |
+
+## 3 Umfang v1
+
+Reifegrade wie im Lab (`docs/tools/ksd-js-strukturen.md`): ✓ gelesen und
+gegen die Python-Auswertung geprüft · ◐ teilweise · ○ offen.
+
+### 3.1 Datei-Ebene
+
+| # | Teil | Stand 0.2.1 | Ziel v1 |
+|---|---|---|---|
+| 1 | Kopf `SV2C` | ✓ | ✓ |
+| 2 | Blöcke `S2BH`, zstd und roh | ✓ | ✓ |
+| 3 | Verzeichnis mit Blocknamen | ✓ | ✓, Bedeutung des Hash-Felds geklärt |
+| 4 | Grenzen gegen kaputte Dateien | ✓ | ✓ |
+
+### 3.2 Entitäten
+
+| # | Entität | Spielstand | Stand 0.2.1 | Ziel v1 |
+|---|---|---|---|---|
+| 1 | Name, GUID, Speicherzeit | beide | ✓ | ✓ |
+| 2 | Marker (Farbe, Symbol, Text, Position) | Charakter | ✓ | ✓, alle Symbole benannt |
+| 3 | Nebelkarte | Charakter | ✓ | ✓, plus `fogAt(x, z)` |
+| 4 | Wissen (Kennungen mit Flags) | Charakter | ✓ | ✓ |
+| 5 | Geschichten, Sets, Tutorial | Charakter | ○ | ✓ über Katalog |
+| 6 | Rucksack und Ausrüstung | Charakter | ○ | ◐ |
+| 7 | Eigene Namen | Welt | ✓ | ✓ |
+| 8 | Basen | Welt | ◐ nur Größe | ◐ |
+| 9 | Truhen und Werkstätten mit Inhalt | Welt | ✓ mit Gegenstandsliste | ✓ |
+| 10 | Quests | Welt | ○ | ✓ über Katalog |
+| 11 | Flammenaltäre und Flammenstufe | Welt | ○ | ◐ |
+| 12 | Überlebende | Welt | ○ | ◐ |
+| 13 | Einstellungen (Schwierigkeit) | Welt | ○ | ✓ |
+
+### 3.3 Kataloge von außen
+
+Die Library kennt nur Kennungen. Namen und Zuordnungen bekommt sie als
+optionale Kataloge, zum Beispiel `{ items, journal, quests }`. Wer Spieldaten
+besitzt, erzeugt sie selbst. Das Format beschreibt v1, Inhalte liefert das Repo
+nicht mit. Ohne Katalog bleibt die Kennung sichtbar, in der Flammenblut-Ansicht
+als „noch im Nebel“.
+
+## 4 API und Stabilität
+
+| # | Ebene | Funktionen | Stabil ab |
+|---|---|---|---|
+| 1 | Datei | `readKsd`, `readKsdAsync`, `readHeader`, `readDirectory`, `zstdFrame`, `KsdError`, `LIMITS` | 1.0 |
+| 2 | Entitäten | `entities`, `readCharacter`, `readWorld` | 1.0 |
+| 3 | Bausteine | `markers`, `knowledge`, `customNames`, `containers`, `fogOfWar`, `strings` | 1.0 |
+
+Vor 1.0 dürfen sich Feldnamen ändern. Ab 1.0 gilt Semantic Versioning:
+Brüche nur mit neuer Hauptversion.
+
+Feldnamen: heute gemischt Deutsch (`farbe`, `plaetze`) wie im Lab, und
+Englisch. Bis 1.0 klären, ob durchgängig Englisch, mit Übergangs-Aliasen.
+
+## 5 Sicherheit
+
+| # | Maßnahme | Stand |
+|---|---|---|
+| 1 | Spielstände gelten als nicht vertrauenswürdig: Grenzen (`LIMITS`), nur `KsdError` nach außen, Fuzz-Test | 0.2.1 |
+| 2 | Texte aus Spielständen erreichen die Seite nur als Text, nie als HTML | 0.2.1 |
+| 3 | Beispielseite mit Content Security Policy ohne Netzzugriff | 0.2.1 |
+| 4 | Prüfsummen (SHA-384) je Release in `integrity.json`, Einbindung mit Import-Map und `integrity` | 0.2.1 |
+| 5 | Tags `v*` geschützt, kein Force-Push auf `pages` | 0.2.1 |
+| 6 | Signierte Tags und Commits | 1.0 |
+
+## 6 Lizenzen
+
+MIT für `src/`, `example/`, `test/`. Drittkomponenten in `NOTICE.md`
+(heute nur fzstd, MIT, nur für die Beispielseite). Jede Quelldatei trägt eine
+SPDX-Kopfzeile. Hinweis auf die Marke Enshrouded von Keen Games ohne Verbindung
+zu Keen Games.
+
+## 7 Beispielseite
+
+Zwei Felder (Welt, Charakter), Baum der Weisheit mit Flammenblut-Ansicht
+(Welt, Charakter, Tagebuch) und technischer Ansicht, Nebelkarte. Sie zeigt nur,
+was die Library liefert, und bleibt bewusst klein. Größere Anwendungen
+(basis-raster, Nebeltüte) leben in eigenen Repos.
+
+## 8 Versionen bis 1.0
+
+| # | Version | Inhalt |
+|---|---|---|
+| 1 | 0.1 | Datei-Ebene, erste Beispielseite |
+| 2 | 0.2 | Entitäten, Flammenblut-Ansicht, Härtung, Prüfsummen |
+| 3 | 0.3 | Kataloge von außen: Geschichten, Sets, Tutorial, Quests |
+| 4 | 0.4 | Einstellungen, Flamme, Überlebende, Rucksack, soweit gedeutet |
+| 5 | 0.5 | API-Feldnamen festlegen, Doku je Funktion, npm-Paket |
+| 6 | 1.0 | stabile API, signierte Tags, erste Anwendung (basis-raster) läuft darauf |
+
+## 9 Abgrenzung
+
+1. Kein Schreiben, kein Editor für Spielstände.
+2. Keine Server-Verwaltung (das macht der ev-Skill).
+3. Keine Spieldaten, keine Übersetzungen im Repo (Wörterbuch: Shroud Words).

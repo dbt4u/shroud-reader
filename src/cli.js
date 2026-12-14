@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Usage: shroud-reader <file.ksd> [...]
+// SPDX-License-Identifier: MIT
 import { readKsdFile, kind } from './node.js';
 
 for (const f of process.argv.slice(2)) {

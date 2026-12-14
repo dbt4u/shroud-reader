@@ -4,6 +4,46 @@ Read Enshrouded save files (`.ksd`) in the browser and in Node. No dependencies,
 
 Demo: https://clairlibre.codeberg.page/shroud-reader/ · Mirror: https://dbt4u.github.io/shroud-reader/
 
+## Use in a web page
+
+Load a fixed release, never a branch, and let the browser check the hash. Each release lists its hashes in `integrity.json`.
+
+```html
+<script type="importmap">
+{
+  "imports": {
+    "shroud-reader": "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.2.1/src/shroud-reader.js",
+    "fzstd": "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.2.1/vendor/fzstd.js"
+  },
+  "integrity": {
+    "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.2.1/src/shroud-reader.js": "sha384-dxffOwh50dgRT5pDvSfCvG9xdGWU143fMqw2bBEcmq1PIMT4iWtGonItDn4H2QYl",
+    "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.2.1/vendor/fzstd.js": "sha384-/9U+PI4QddC9gB4/70Oc1Jky1kqgNYz0C+Bne06NjReFT5QhWw5R7nz2a+sIGmQ9"
+  }
+}
+</script>
+<script type="module">
+  import { readKsd, entities } from 'shroud-reader';
+  import { decompress } from 'fzstd';
+  const save = readKsd(bytes, { zstd: decompress });
+  console.log(entities(save));
+</script>
+```
+
+1. A tag can be moved, a hash cannot: if the file changes, the browser refuses it. Import-map integrity works in current Chrome, Firefox and Safari; older browsers ignore it.
+2. Even safer: copy `src/shroud-reader.js` (and `vendor/fzstd.js`) into your own project and check them against `integrity.json`.
+3. GitHub Pages and jsDelivr allow loading from other sites (CORS). Codeberg Pages does not, use it only for the example page.
+4. Pages must be served over http(s); browsers block modules from `file://`.
+
+## Security
+
+Save files are untrusted input.
+
+1. Limits (`LIMITS`) for file size, block count and unpacked size guard against broken or crafted files; override per call with `{ limits }`.
+2. Problems with a file come out as `KsdError`. A block that cannot be read carries `error` and the rest is still read.
+3. `test/fuzz.js` feeds truncated, altered and random data; nothing else may come out.
+4. The example page renders text from saves only as text, never as HTML, and its Content Security Policy forbids any network access.
+5. Release tags `v*` are protected on Codeberg and GitHub.
+
 ## Format
 
 | # | Part | Content |
@@ -29,7 +69,7 @@ console.log(fogOfWar(save).revealed); // share of the map uncovered
 node src/cli.js character0.ksd world0.ksd
 ```
 
-Browser: the core takes a zstd decoder, so you choose one.
+Browser: the core takes a zstd decoder, so you choose one. `readKsdAsync` accepts asynchronous decoders such as `DecompressionStream('zstd')`.
 
 ```js
 import { readKsd } from './src/shroud-reader.js';
@@ -44,7 +84,9 @@ Without a decoder you still get header, directory and raw blocks; compressed blo
 
 | # | Function | Returns |
 |---|---|---|
-| 1 | `readKsd(bytes, { zstd })` | `{ header, blocks, directory }` |
+| 1 | `readKsd(bytes, { zstd, limits })` | `{ header, blocks, directory }`; throws `KsdError` |
+| 1a | `readKsdAsync(bytes, { zstd, limits })` | same, for asynchronous decoders |
+| 1b | `LIMITS`, `KsdError` | default safety limits, error type for broken files |
 | 2 | `readHeader(bytes)` | header fields |
 | 3 | `readDirectory(bytes)` | `{ offset, entries: [{ name, offset, length, hash }] }` |
 | 4 | `zstdFrame(bytes, at)` | `{ length, contentSize }` of one zstd frame |
@@ -72,7 +114,11 @@ Two views, switched by *Technisch*:
 
 ```
 node test/test.js <folder with .ksd files>
+node test/fuzz.js [folder with .ksd files] [rounds]
+node tools/integrity.js
 ```
+
+Plans up to 1.0: [spec-v1.md](spec-v1.md).
 
 ## Deutsch
 
@@ -80,4 +126,4 @@ Liest Enshrouded-Spielstände im Browser und in Node, ohne Abhängigkeiten und o
 
 ## License
 
-MIT. Enshrouded is a trademark of Keen Games GmbH; this project is not affiliated with Keen Games.
+MIT, see [LICENSE](LICENSE). Third-party code and trademark notice: [NOTICE.md](NOTICE.md). Enshrouded is a trademark of Keen Games GmbH; this project is not affiliated with Keen Games.

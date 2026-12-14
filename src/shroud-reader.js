@@ -2,21 +2,42 @@
 // No dependencies. zstd decompression is passed in (see README).
 // SPDX-License-Identifier: MIT
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.2.1';
+
+/**
+ * Safety limits. A save file is untrusted input: these caps keep broken or crafted
+ * files from exhausting memory or time. Override per call with `opts.limits`.
+ */
+export const LIMITS = Object.freeze({
+  fileSize: 256 * 2 ** 20,  // 256 MiB per .ksd
+  blockCount: 4096,         // blocks per file
+  blockSize: 64 * 2 ** 20,  // 64 MiB unpacked per block
+  totalSize: 512 * 2 ** 20, // 512 MiB unpacked per file
+});
+
+/** Every problem with the file itself is reported as KsdError. */
+export class KsdError extends Error {
+  constructor(message, cause) { super(message, cause ? { cause } : undefined); this.name = 'KsdError'; }
+}
 
 const SV2C = 0x43325653; // "SV2C" little endian
 const S2BH = 0x48423253; // "S2BH"
 const ZSTD = 0xfd2fb528;
 
-const u8 = (b) => (b instanceof Uint8Array ? b : new Uint8Array(b));
+const u8 = (b) => {
+  if (b instanceof Uint8Array) return b;
+  if (b instanceof ArrayBuffer || ArrayBuffer.isView(b)) return new Uint8Array(b.buffer ?? b, b.byteOffset ?? 0, b.byteLength);
+  throw new TypeError('expected Uint8Array or ArrayBuffer');
+};
 const view = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
 const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 const ascii = (b) => String.fromCharCode(...b);
+const lim = (opts) => ({ ...LIMITS, ...(opts?.limits || {}) });
 
 /** Parse the 48 byte SV2C file header. */
 export function readHeader(bytes) {
   const b = u8(bytes), v = view(b);
-  if (b.length < 0x30 || v.getUint32(0, true) !== SV2C) throw new Error('not a .ksd file (SV2C header missing)');
+  if (b.length < 0x30 || v.getUint32(0, true) !== SV2C) throw new KsdError('not a .ksd file (SV2C header missing)');
   return {
     magic: 'SV2C',
     version: v.getUint16(4, true),
@@ -38,7 +59,10 @@ export function readHeader(bytes) {
  */
 export function readDirectory(bytes, count = readHeader(bytes).blockCount) {
   const b = u8(bytes), v = view(b), n = count;
-  for (let p = b.length - 20 * n; p >= 0x30; p--) {
+  if (!(n > 0) || n > LIMITS.blockCount || 20 * n > b.length - 0x30) return null;
+  // names are at most 256 bytes each, so the directory starts within this window
+  const lowest = Math.max(0x30, b.length - 20 * n - 256 * n);
+  for (let p = b.length - 20 * n; p >= lowest; p--) {
     let sum = 0, ok = true;
     for (let k = 0; k < n; k++) {
       const len = v.getUint32(p + 20 * k + 4, true);
@@ -47,19 +71,14 @@ export function readDirectory(bytes, count = readHeader(bytes).blockCount) {
     }
     if (!ok || p + 20 * n + sum !== b.length) continue;
     const out = [];
-    for (let k = 0; k < n; k++) {
+    for (let k = 0; k < n && ok; k++) {
       const e = p + 20 * k;
       const ptr = v.getUint32(e, true), len = v.getUint32(e + 4, true);
-      out.push({
-        name: ascii(b.subarray(e + ptr, e + ptr + len)),
-        offset: v.getUint32(e + 8, true),
-        length: v.getUint32(e + 12, true),
-        hash: v.getUint32(e + 16, true),
-      });
+      const offset = v.getUint32(e + 8, true);
+      if (e + ptr + len > b.length || offset + 14 > b.length) { ok = false; break; }
+      out.push({ name: ascii(b.subarray(e + ptr, e + ptr + len)), offset, length: v.getUint32(e + 12, true), hash: v.getUint32(e + 16, true) });
     }
-    if (out.every((x) => x.offset < b.length && v.getUint32(x.offset, true) === S2BH)) {
-      return { offset: p, entries: out };
-    }
+    if (ok && out.every((x) => v.getUint32(x.offset, true) === S2BH)) return { offset: p, entries: out };
   }
   return null;
 }
@@ -67,11 +86,12 @@ export function readDirectory(bytes, count = readHeader(bytes).blockCount) {
 /** Exact byte length of the zstd frame starting at `at`, plus its declared content size. */
 export function zstdFrame(bytes, at = 0) {
   const b = u8(bytes), v = view(b);
-  if (v.getUint32(at, true) !== ZSTD) return null;
+  if (at + 6 > b.length || v.getUint32(at, true) !== ZSTD) return null;
   const fhd = b[at + 4];
   const fcsFlag = fhd >> 6, single = (fhd >> 5) & 1, checksum = (fhd >> 2) & 1, dictFlag = fhd & 3;
   let p = at + 5 + (single ? 0 : 1) + [0, 1, 2, 4][dictFlag];
   const fcsSize = [single ? 1 : 0, 2, 4, 8][fcsFlag];
+  if (p + fcsSize > b.length) throw new KsdError('truncated zstd frame header');
   let contentSize = null;
   if (fcsSize === 1) contentSize = b[p];
   else if (fcsSize === 2) contentSize = v.getUint16(p, true) + 256;
@@ -79,61 +99,92 @@ export function zstdFrame(bytes, at = 0) {
   else if (fcsSize === 8) contentSize = v.getUint32(p, true) + v.getUint32(p + 4, true) * 2 ** 32;
   p += fcsSize;
   for (;;) {
+    if (p + 3 > b.length) throw new KsdError('truncated zstd frame');
     const h = b[p] | (b[p + 1] << 8) | (b[p + 2] << 16);
     const last = h & 1, type = (h >> 1) & 3, size = h >>> 3;
+    if (type === 3) throw new KsdError('invalid zstd block');
     p += 3 + (type === 1 ? 1 : size);
+    if (p > b.length) throw new KsdError('truncated zstd frame');
     if (last) break;
-    if (p > b.length) throw new Error('truncated zstd frame');
   }
   if (checksum) p += 4;
+  if (p > b.length) throw new KsdError('truncated zstd frame');
   return { length: p - at, contentSize };
+}
+
+function parse(bytes, opts) {
+  const L = lim(opts);
+  const b = u8(bytes);
+  if (b.length > L.fileSize) throw new KsdError(`file larger than ${L.fileSize} bytes`);
+  const v = view(b);
+  const header = readHeader(b);
+  if (header.blockCount > L.blockCount) throw new KsdError(`too many blocks (${header.blockCount})`);
+  const directory = readDirectory(b, header.blockCount);
+  const starts = (directory ? directory.entries.map((e) => e.offset) : scanBlocks(b, header.headerLength)).slice(0, L.blockCount);
+  const end = directory ? directory.offset : b.length;
+  const blocks = starts.map((o, i) => {
+    const regionEnd = Math.max(o, Math.min(starts[i + 1] ?? end, end));
+    const blk = {
+      index: i, name: directory?.entries[i]?.name ?? null, offset: o,
+      type: b[o + 8], flag: b[o + 9], key: o + 14 <= b.length ? v.getUint32(o + 10, true) : 0,
+      codec: 'raw', frame: null, size: 0, data: null, error: null,
+    };
+    const z = o + 14;
+    if (z + 4 <= regionEnd && v.getUint32(z, true) === ZSTD) {
+      blk.codec = 'zstd';
+      try {
+        const f = zstdFrame(b, z);
+        blk.frame = b.subarray(z, z + f.length);
+        blk.size = f.contentSize;
+        if (f.contentSize != null && f.contentSize > L.blockSize) blk.error = `block declares ${f.contentSize} bytes, above the limit`;
+      } catch (e) { blk.error = e.message; }
+    } else {
+      blk.data = b.subarray(Math.min(z, regionEnd), regionEnd);
+      blk.size = blk.data.length;
+    }
+    return blk;
+  });
+  return { header, blocks, directory, limits: L };
+}
+
+function checkUnpacked(blk, data, L, total) {
+  if (!(data instanceof Uint8Array)) data = u8(data);
+  if (data.length > L.blockSize || (blk.size != null && data.length !== blk.size)) throw new KsdError(`block ${blk.name ?? blk.index}: unexpected size ${data.length}`);
+  if (total + data.length > L.totalSize) throw new KsdError('save unpacks to more than the total size limit');
+  return data;
 }
 
 /**
  * Read a whole .ksd file.
  * @param {Uint8Array|ArrayBuffer} bytes
- * @param {{zstd?: (frame: Uint8Array) => Uint8Array}} [opts] zstd decompressor; without it
- *   compressed blocks keep `data: null` and only their frame is returned.
+ * @param {{zstd?: (frame: Uint8Array) => Uint8Array, limits?: object}} [opts] zstd decompressor;
+ *   without it compressed blocks keep `data: null` and only their frame is returned.
+ * Blocks that cannot be read carry `error` instead of `data`; a broken header throws KsdError.
  */
 export function readKsd(bytes, opts = {}) {
-  const b = u8(bytes), v = view(b);
-  const header = readHeader(b);
-  const directory = readDirectory(b, header.blockCount);
-  const starts = directory
-    ? directory.entries.map((e) => e.offset)
-    : scanBlocks(b, header.headerLength);
-  const end = directory ? directory.offset : b.length;
-  const blocks = starts.map((o, i) => {
-    const regionEnd = Math.min(starts[i + 1] ?? end, end);
-    const blk = {
-      index: i,
-      name: directory?.entries[i]?.name ?? null,
-      offset: o,
-      type: b[o + 8],
-      flag: b[o + 9],
-      key: v.getUint32(o + 10, true),
-      codec: 'raw',
-      frame: null,
-      size: 0,
-      data: null,
-    };
-    const z = o + 14;
-    if (z + 4 <= regionEnd && v.getUint32(z, true) === ZSTD) {
-      const f = zstdFrame(b, z);
-      blk.codec = 'zstd';
-      blk.frame = b.subarray(z, z + f.length);
-      blk.size = f.contentSize;
-      if (opts.zstd) {
-        blk.data = u8(opts.zstd(blk.frame));
-        blk.size = blk.data.length;
-      }
-    } else {
-      blk.data = b.subarray(z, regionEnd);
-      blk.size = blk.data.length;
+  let ksd;
+  try { ksd = parse(bytes, opts); } catch (e) { throw e instanceof KsdError ? e : new KsdError('broken .ksd file: ' + e.message, e); }
+  if (opts.zstd) {
+    let total = 0;
+    for (const blk of ksd.blocks) {
+      if (!blk.frame || blk.error) continue;
+      try { blk.data = checkUnpacked(blk, opts.zstd(blk.frame), ksd.limits, total); total += blk.data.length; } catch (e) { blk.error = e.message; }
     }
-    return blk;
-  });
-  return { header, blocks, directory };
+  }
+  return ksd;
+}
+
+/** Like readKsd, for asynchronous decoders such as DecompressionStream. */
+export async function readKsdAsync(bytes, opts = {}) {
+  const ksd = readKsd(bytes, { ...opts, zstd: undefined });
+  if (opts.zstd) {
+    let total = 0;
+    for (const blk of ksd.blocks) {
+      if (!blk.frame || blk.error) continue;
+      try { blk.data = checkUnpacked(blk, await opts.zstd(blk.frame), ksd.limits, total); total += blk.data.length; } catch (e) { blk.error = e.message; }
+    }
+  }
+  return ksd;
 }
 
 /** Fallback when no directory is found: S2BH markers followed by u32 = 2. */
@@ -257,6 +308,7 @@ export function customNames(data) {
   const v = dv(data);
   for (let p = 4; p + 12 <= data.length;) {
     const key = hex(data.subarray(p, p + 8)), n = v.getUint32(p + 8, true);
+    if (p + 12 + n > data.length) break;
     out[key] = new TextDecoder().decode(data.subarray(p + 12, p + 12 + n));
     p += 12 + n;
   }
