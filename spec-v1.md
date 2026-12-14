@@ -16,7 +16,7 @@ spec-v1
 └── 9 Abgrenzung
 ```
 
-Stand: 2026-12-14, Version 0.2.1. Offene Arbeit steht im Kanban, nicht hier.
+Stand: 2026-12-14, Version 0.2.1. Requirement-Basis: Die Karten in [.kanban/kanban.md](.kanban/kanban.md) verweisen auf die Abschnitte hier. Offene Arbeit steht im Kanban, Erledigtes in [changelog.md](changelog.md).
 
 ## 1 Ziel
 
