@@ -2,7 +2,7 @@
 // No dependencies. zstd decompression is passed in (see README).
 // SPDX-License-Identifier: MIT
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 
 const SV2C = 0x43325653; // "SV2C" little endian
 const S2BH = 0x48423253; // "S2BH"
@@ -176,4 +176,162 @@ export function fogOfWar(ksd) {
   let n = 0;
   for (const c of cells) if (c) n++;
   return { width: side, height: side, cells, revealed: n / cells.length };
+}
+
+// ---------------------------------------------------------------------------
+// Entities (0.2.0): what the game shows, read from the blocks.
+// Field names follow shroud-lab docs/tools/ksd-js-strukturen.md.
+
+const block = (ksd, name) => ksd.blocks.find((x) => x.name === name)?.data ?? null;
+const dv = (b) => new DataView(b.buffer, b.byteOffset, b.byteLength);
+const utf8 = (b) => new TextDecoder('utf-8', { fatal: true }).decode(b);
+
+/** First length-prefixed (u32) printable string at or after `from`. */
+function lpString(b, from = 0, max = 64) {
+  const v = dv(b);
+  for (let p = from; p + 4 < b.length; p++) {
+    const n = v.getUint32(p, true);
+    if (n < 2 || n > max || p + 4 + n > b.length) continue;
+    try {
+      const s = utf8(b.subarray(p + 4, p + 4 + n));
+      if (/^[\p{L}\p{N}][\p{L}\p{N}\p{P}\p{Zs}]*$/u.test(s)) return { text: s, offset: p };
+    } catch { /* not utf-8 */ }
+  }
+  return null;
+}
+
+/** Marker symbols, named after the in-game marker filter. `?` = not yet sure. */
+export const MARKER_SYMBOLS = {
+  be9ab0ee: 'Kristall', '9e260371': 'Gleiter', ec9ab1d9: 'Blatt', '8430ba5e': 'Fahne',
+  '2cfba528': 'Tier', '2dd02ffe': 'Fisch', '5013763a': 'Truhe?', ff58650e: 'Schwert?',
+  e9ecc4a1: 'Tropfen oder Beutel?', '2d43b91d': 'Tropfen oder Beutel?',
+};
+
+/**
+ * Map markers from character_data. Records follow each other without gaps:
+ * u8 colour · u32 symbol · u8 text length · text · i64 x · i64 height · i64 z (32.32 fixed point).
+ */
+export function markers(data) {
+  if (!data) return [];
+  const v = dv(data), out = [];
+  const nameLen = v.getUint32(5, true);
+  let i = 9 + nameLen + 48;
+  while (i + 30 <= data.length) {
+    const colour = data[i], len = data[i + 5], e = i + 6 + len;
+    if (e + 24 > data.length) break;
+    let text;
+    try { text = utf8(data.subarray(i + 6, e)); } catch { break; }
+    const x = Number(v.getBigInt64(e, true)) / 2 ** 32;
+    const y = v.getBigInt64(e + 8, true);
+    const z = Number(v.getBigInt64(e + 16, true)) / 2 ** 32;
+    if (!(colour < 8 && y === 0n && x > 0 && z > 0 && x < 2 ** 14 && z < 2 ** 14)) break;
+    const symbol = hex(data.subarray(i + 1, i + 5));
+    out.push({ nr: out.length + 1, farbe: colour, symbol, symbol_name: MARKER_SYMBOLS[symbol] ?? null,
+      text, x: Math.round(x * 1000) / 1000, z: Math.round(z * 1000) / 1000, offset: i });
+    i = e + 24;
+  }
+  return out;
+}
+
+/** Knowledge (codex): u32 1 · u32 n · n × u32 id · n × u32 flags. Bit 1 known/collected, bit 4 seen. */
+export function knowledge(data) {
+  if (!data || data.length < 8) return null;
+  const v = dv(data), n = v.getUint32(4, true);
+  if (8 + 8 * n > data.length) return null;
+  const ids = new Uint32Array(n), flags = new Uint32Array(n);
+  let known = 0, seen = 0, made = 0;
+  for (let k = 0; k < n; k++) {
+    ids[k] = v.getUint32(8 + 4 * k, true);
+    const f = (flags[k] = v.getUint32(8 + 4 * n + 4 * k, true));
+    if (f & 1) known++;
+    if (f & 2) made++;
+    if (f & 4) seen++;
+  }
+  return { count: n, known, made, seen, ids, flags, has: (id) => ids.indexOf(id) >= 0 };
+}
+
+/** Custom names (custom_strings): u32 count, then key (8 bytes) · u32 length · text. */
+export function customNames(data) {
+  const out = {};
+  if (!data) return out;
+  const v = dv(data);
+  for (let p = 4; p + 12 <= data.length;) {
+    const key = hex(data.subarray(p, p + 8)), n = v.getUint32(p + 8, true);
+    out[key] = new TextDecoder().decode(data.subarray(p + 12, p + 12 + n));
+    p += 12 + n;
+  }
+  return out;
+}
+
+/**
+ * Containers (chests, workstations) in entity_chunk00. Needs a set of valid item ids,
+ * e.g. from a community item list, because records are found by pattern.
+ */
+export function containers(data, items, names = {}) {
+  if (!data || !items) return [];
+  const has = (id) => (items.has ? items.has(id) : id in items);
+  const v = dv(data), out = [];
+  const slot = (p) => {
+    if (p + 8 > data.length) return null;
+    const id = v.getUint32(p, true);
+    if (!has(id)) return null;
+    const count = v.getUint16(p + 4, true), flags = data[p + 6];
+    if (flags & ~0x13) return null;
+    const q = p + 7 + (flags & 1 ? 3 : 0) + (flags & 2 ? 8 : 0);
+    return q < data.length ? { item_id: id, anzahl: count, flags, platz: data[q], len: q + 1 - p } : null;
+  };
+  for (let p = 11; p < data.length - 8;) {
+    const s = slot(p), typ = data[p - 3], cap = data[p - 2];
+    if (s && cap >= 1 && s.platz >= 1 && s.platz <= cap && typ >= 1 && typ <= 32) {
+      const key = data.subarray(p - 11, p - 3), slots = [];
+      let q = p, last = 0;
+      for (let r = slot(q); r && r.platz > last && r.platz <= cap; r = slot(q)) {
+        slots.push({ platz: r.platz, item_id: r.item_id, anzahl: r.anzahl, flags: r.flags });
+        last = r.platz; q += r.len;
+      }
+      const id = key.subarray(0, 6).some((x) => x) ? hex(key) : '@' + (p - 11);
+      out.push({ id, name: names[hex(key)] ?? null, typ, plaetze: cap, belegt: slots.length, slots, offset: p - 11 });
+      p = q;
+      continue;
+    }
+    p++;
+  }
+  return out;
+}
+
+/** Character save as entities. */
+export function readCharacter(ksd) {
+  const cd = block(ksd, 'character_data');
+  const name = cd ? lpString(cd, 5)?.text ?? null : null;
+  return {
+    kind: 'character',
+    header: ksd.header,
+    character: { name, guid: ksd.header.guid, saved_at: ksd.header.time },
+    markers: markers(cd),
+    fog: fogOfWar(ksd),
+    knowledge: knowledge(block(ksd, 'player_knowledge')),
+  };
+}
+
+/** World save as entities. `opts.items`: Set or object of valid item ids (enables containers). */
+export function readWorld(ksd, opts = {}) {
+  const meta = block(ksd, 'world_metadata');
+  const names = customNames(block(ksd, 'custom_strings'));
+  return {
+    kind: 'world',
+    header: ksd.header,
+    world: { name: meta ? lpString(meta, 16)?.text ?? null : null, guid: meta ? hex(meta.subarray(0, 16)) : null, saved_at: ksd.header.time },
+    names,
+    bases: ksd.blocks.filter((x) => /^base\d+$/.test(x.name)).map((x) => ({ name: x.name, size: x.size })),
+    containers: containers(block(ksd, 'entity_chunk00'), opts.items, names),
+    sections: ksd.blocks.map((x) => ({ name: x.name, type: x.type, size: x.size })),
+  };
+}
+
+/** Entities for any save: character, world, or the plain blocks. */
+export function entities(ksd, opts) {
+  const k = kind(ksd);
+  if (k === 'character') return readCharacter(ksd);
+  if (k === 'world') return readWorld(ksd, opts);
+  return { kind: k, header: ksd.header, sections: ksd.blocks.map((x) => ({ name: x.name, type: x.type, size: x.size })) };
 }

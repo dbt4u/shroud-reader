@@ -6,6 +6,7 @@
 //   title: 'Baum der Weisheit',
 //   storageKey: 'wt',                 // localStorage prefix for position, width, open state
 //   tabs: [{ id, label }],            // optional; nodes with `tab` show only on their tab
+//   actions: Element,                 // optional; placed in the header, e.g. a switch
 //   nodes: [{ label, title?, color?, tab?, open?, items?: [string|{text,title}], children?: [node] }]
 // }) -> { set(nodes, tabs?), el }
 
@@ -26,7 +27,8 @@ export function createWisdomTree(host, opts = {}) {
   const title = opts.title || 'Baum der Weisheit';
   const el = h('div', { class: 'wt', role: 'tree' });
   const toggle = h('button', { class: 'wt-t', title: title + ' auf-/zuklappen', 'aria-expanded': 'true' }, '▾');
-  const head = h('div', { class: 'wt-h', title: 'Ziehen zum Verschieben, Doppelklick setzt zurück' }, h('span', { class: 'wt-ti' }, title), toggle);
+  const head = h('div', { class: 'wt-h', title: 'Ziehen zum Verschieben, Doppelklick setzt zurück' }, h('span', { class: 'wt-ti' }, title), opts.actions ?? null, toggle);
+  if (opts.actions) opts.actions.addEventListener('pointerdown', (e) => e.stopPropagation());
   const tabBar = h('div', { class: 'wt-tabs', role: 'tablist' });
   const body = h('div', { class: 'wt-b' });
   el.append(head, tabBar, body);
@@ -37,7 +39,7 @@ export function createWisdomTree(host, opts = {}) {
 
   const node = (n, path) => {
     const id = path + '/' + n.label;
-    const d = h('details', { 'data-tab': n.tab, style: n.color ? `--c:${n.color}` : null });
+    const d = h('details', { class: n.cls, 'data-tab': n.tab, style: n.color ? `--c:${n.color}` : null });
     d.open = id in state ? state[id] : !!n.open;
     d.addEventListener('toggle', () => { state[id] = d.open; put(key + '-open', state); });
     d.append(h('summary', { title: n.title }, h('span', { class: 'wt-l' }, n.label), n.badge != null ? h('span', { class: 'wt-n' }, String(n.badge)) : null));
@@ -81,12 +83,44 @@ export function createWisdomTree(host, opts = {}) {
   head.addEventListener('pointermove', (e) => { if (d0) place(e.clientX - d0[0], e.clientY - d0[1]); });
   const end = () => { if (!d0) return; d0 = null; const r = el.getBoundingClientRect(); put(key + '-pos', [r.left, r.top]); };
   head.addEventListener('pointerup', end); head.addEventListener('pointercancel', end);
+  // Anchor at left/top so width changes keep the panel where it is.
+  const anchor = () => requestAnimationFrame(() => { const r = el.getBoundingClientRect(); place(r.left, r.top); });
+  anchor();
   head.addEventListener('dblclick', () => {
     Object.assign(el.style, { left: '', top: '', right: '', bottom: '', width: '' });
     for (const k of ['-pos', '-w']) try { localStorage.removeItem(key + k); } catch { /* ignore */ }
+    anchor();
   });
-  let t;
-  new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => { if (el.style.width) put(key + '-w', Math.round(el.getBoundingClientRect().width)); }, 200); }).observe(el);
+
+  // width: drag the left or right edge of the panel
+  const EDGE = 7, minW = 180;
+  const edgeAt = (e) => { const r = el.getBoundingClientRect(); return e.clientX - r.left < EDGE ? 'l' : r.right - e.clientX < EDGE ? 'r' : null; };
+  let rz = null;
+  el.addEventListener('pointermove', (e) => {
+    if (rz) {
+      const dx = e.clientX - rz.x;
+      const w = Math.max(minW, Math.min(innerWidth - 20, rz.side === 'r' ? rz.w + dx : rz.w - dx));
+      el.style.width = w + 'px';
+      if (rz.side === 'l') el.style.left = Math.max(0, rz.left + rz.w - w) + 'px';
+      return;
+    }
+    el.style.cursor = edgeAt(e) ? 'ew-resize' : '';
+  });
+  el.addEventListener('pointerdown', (e) => {
+    const side = edgeAt(e);
+    if (!side) return;
+    const r = el.getBoundingClientRect();
+    rz = { side, x: e.clientX, w: r.width, left: r.left };
+    el.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation();
+  }, true);
+  const rzEnd = () => {
+    if (!rz) return;
+    rz = null;
+    const r = el.getBoundingClientRect();
+    put(key + '-w', Math.round(r.width)); put(key + '-pos', [r.left, r.top]);
+  };
+  el.addEventListener('pointerup', rzEnd); el.addEventListener('pointercancel', rzEnd);
+  el.addEventListener('pointerleave', () => { if (!rz) el.style.cursor = ''; });
 
   set(opts.nodes, opts.tabs);
   return { el, set };

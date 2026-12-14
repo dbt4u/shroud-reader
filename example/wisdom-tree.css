@@ -1,8 +1,8 @@
 /* Baum der Weisheit, SPDX-License-Identifier: MIT */
-.wt{--c:#bff5c6;position:fixed;right:10px;bottom:10px;z-index:3;box-sizing:border-box;min-width:180px;width:340px;max-width:calc(100vw - 20px);max-height:calc(100vh - 20px);overflow:auto;resize:horizontal;
+.wt{--c:#bff5c6;border-left-width:3px!important;border-right-width:3px!important;position:fixed;right:10px;bottom:10px;z-index:3;box-sizing:border-box;min-width:180px;width:340px;max-width:calc(100vw - 20px);max-height:calc(100vh - 20px);overflow:auto;
   background:rgba(17,17,17,.8);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);border:1px solid #7be08a;border-radius:8px;padding:8px 12px;color:#bff5c6;font:14px/1.35 system-ui,sans-serif}
 .wt-h{display:flex;align-items:center;justify-content:space-between;cursor:move;user-select:none;touch-action:none;margin:-4px -6px 6px;padding:2px 6px;border-bottom:1px solid #333}
-.wt-ti{font-weight:700;font-size:20px;color:#ffd27a;letter-spacing:.5px}
+.wt-ti{flex:1;font-weight:700;font-size:20px;color:#ffd27a;letter-spacing:.5px}
 .wt-ti::before{content:"⠿ ";color:#888;font-weight:400}
 .wt-t{background:none;border:1px solid #555;border-radius:4px;color:#ffb366;font-size:12px;line-height:1;width:22px;height:18px;cursor:pointer;padding:0}
 .wt-tabs{display:flex;gap:3px;margin:2px 0 6px}
@@ -19,3 +19,9 @@
 .wt-l{flex:1}.wt-n{font-size:12px;color:#9a9a9a;font-weight:400}
 .wt ol{margin:2px 0 4px 1.1em;padding-left:1.3em;color:#cdeeff}.wt ol li::marker{color:var(--c)}
 .wt li{margin:1px 0;overflow-wrap:anywhere}
+.wt-h{gap:8px}
+.wt-sw{display:flex;align-items:center;gap:6px;font-size:12px;color:#9a9a9a;cursor:pointer;user-select:none}
+.wt-sw input{appearance:none;width:28px;height:15px;border-radius:8px;background:#444;position:relative;cursor:pointer;margin:0;transition:background .15s}
+.wt-sw input::after{content:"";position:absolute;left:2px;top:2px;width:11px;height:11px;border-radius:50%;background:#ddd;transition:left .15s}
+.wt-sw input:checked{background:#ffb366}.wt-sw input:checked::after{left:15px}
+.wt details.fog>summary{color:#8a8f8b;font-weight:400;font-style:italic}

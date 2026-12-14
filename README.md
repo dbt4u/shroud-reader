@@ -51,10 +51,22 @@ Without a decoder you still get header, directory and raw blocks; compressed blo
 | 5 | `kind(save)` | `character`, `world`, `global` or `unknown` |
 | 6 | `strings(data, min)` | readable texts in a block |
 | 7 | `fogOfWar(save)` | `{ width, height, cells, revealed }` |
+| 8 | `entities(save, { items })` | what the game shows: `readCharacter` or `readWorld` |
+| 9 | `readCharacter(save)` | `{ character: { name }, markers, fog, knowledge }` |
+| 10 | `readWorld(save, { items })` | `{ world: { name }, names, bases, containers, sections }` |
+| 11 | `markers(data)` | map markers: colour, symbol, text, x, z |
+| 12 | `knowledge(data)` | codex ids with flags: known, made, seen |
+| 13 | `customNames(data)` | your own names for chests and altars |
+| 14 | `containers(data, items)` | chests and workstations with slots; needs a set of valid item ids |
 
 ## Example page
 
 `index.html` with the *Baum der Weisheit* (`example/wisdom-tree.js`): a floating, draggable tree panel that remembers position, width and open branches.
+
+Two views, switched by *Technisch*:
+
+1. Flammenblut view (default): tabs *Tagebuch*, *Welt* and *Charakter* like the screens in the game. Things the reader cannot decode yet are shown as *noch im Nebel*.
+2. Technical view: header, blocks, keys and offsets per file.
 
 ## Test
 
