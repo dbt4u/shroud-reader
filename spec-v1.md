@@ -52,7 +52,7 @@ gegen die Python-Auswertung geprüft · ◐ teilweise · ○ offen.
 
 ### 3.2 Entitäten
 
-| # | Entität | Spielstand | Stand 0.3.0 | Ziel v1 |
+| # | Entität | Spielstand | Stand 0.4.0 | Ziel v1 |
 |---|---|---|---|---|
 | 1 | Name, GUID, Speicherzeit | beide | ✓ | ✓ |
 | 2 | Marker (Farbe, Symbol, Text, Position) | Charakter | ✓ | ✓, alle Symbole benannt |
@@ -62,10 +62,10 @@ gegen die Python-Auswertung geprüft · ◐ teilweise · ○ offen.
 | 6 | Rucksack und Ausrüstung | Charakter | ○ | ◐ |
 | 7 | Eigene Namen | Welt | ✓ | ✓ |
 | 8 | Basen | Welt | ✓ Name, Stufe, Lage, Baugebiet | ✓ |
-| 9 | Truhen und Werkstätten mit Inhalt | Welt | ✓ mit Gegenstandsliste, Typ-Hash | ✓, Typ-Hashes benannt |
+| 9 | Truhen und Werkstätten mit Inhalt | Welt | ✓ mit Gegenstandsliste, Typ benannt (Truhe, Werkstatt) | ✓ |
 | 9a | Benannte Objekte (Basis, Behälter, Schild) | Welt | ✓ | ✓ |
 | 10 | Quests | Welt | ○ | ✓ über Katalog |
-| 11 | Flammenaltäre und Flammenstufe | Welt | ○ | ◐ |
+| 11 | Flammenaltäre und Flammenstufe | Welt | ✓ Flammenstufe, Altäre über Basen | ✓ |
 | 12 | Überlebende | Welt | ○ | ◐ |
 | 13 | Einstellungen (Schwierigkeit) | Welt | ○ | ✓ |
 
@@ -74,6 +74,11 @@ gegen die Python-Auswertung geprüft · ◐ teilweise · ○ offen.
 1. x und z in Metern, Marker und Basen im selben System. Geprüft: Zu jeder Basismitte liegt ein eigener Marker 3 bis 600 m entfernt.
 2. y ist die Höhe in Metern. Basen speichern halbe Meter, die Library rechnet um. Der Nullpunkt ist noch unbekannt (Beispielwelt 770 bis 2022 m), Höhen also nur untereinander vergleichen.
 3. Marker haben ein Höhenfeld, das Spiel schreibt dort bisher immer 0.
+
+### 3.2b Flammenstufe und Baupläne
+
+1. Flammenstufe: `world_metadata` u32 bei 53 und `miscellaneous` u8 bei 20, beide gleich. Verlauf der Testwelt 4, 6, 8; die Anzeige im Spiel entspricht dem Wert (BigOne zeigt 9, dort ist die Welt weiter). Gegenprobe mit einem BigOne-Spielstand steht aus.
+2. `entity_chunk00` beginnt mit der Bauplan-Palette: u16 n, n × GUID. Ein Objekt-Datensatz beginnt mit `00 20` und u16 Index in die Palette. Bei benannten Truhen und Schildern liegt der Marker 9 Byte vor dem Namensschlüssel, bei Werkstätten 31 bis 51 Byte vor dem Inventar.
 
 ### 3.3 Kataloge von außen
 
@@ -129,10 +134,11 @@ was die Library liefert, und bleibt bewusst klein. Größere Anwendungen
 | 1 | 0.1 | Datei-Ebene, erste Beispielseite |
 | 2 | 0.2 | Entitäten, Flammenblut-Ansicht, Härtung, Prüfsummen |
 | 3 | 0.3 | Basen mit Stufe und Lage, benannte Objekte, Typ-Hashes, Höhe (aus dem ersten Feedback) |
-| 4 | 0.4 | Kataloge von außen: Geschichten, Sets, Tutorial, Quests |
-| 5 | 0.5 | Einstellungen, Flamme, Überlebende, Rucksack, soweit gedeutet |
-| 6 | 0.6 | API-Feldnamen festlegen, Doku je Funktion, npm-Paket |
-| 7 | 1.0 | stabile API, signierte Tags, erste Anwendung (basis-raster) läuft darauf |
+| 4 | 0.4 | Flammenstufe, Bauplan-Palette, Truhen und Werkstätten benannt |
+| 5 | 0.5 | Kataloge von außen: Geschichten, Sets, Tutorial, Quests |
+| 6 | 0.6 | Einstellungen, Überlebende, Rucksack, Charakterbogen, soweit gedeutet |
+| 7 | 0.7 | API-Feldnamen festlegen, Doku je Funktion (npm-Paket nur bei echter Nachfrage) |
+| 8 | 1.0 | stabile API, signierte Tags, erste Anwendung (basis-raster) läuft darauf |
 
 ## 9 Abgrenzung
 

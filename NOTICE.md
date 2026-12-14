@@ -12,6 +12,17 @@ Copyright (c) 2026 ClairLibre. Licensed under the MIT License, see [LICENSE](LIC
 
 fzstd is only used by the example page. The library itself (`src/`) has no dependencies.
 
+## Format knowledge from other projects
+
+No code was copied. Facts were checked against our own saves.
+
+| # | Project | License | What it contributed |
+|---|---|---|---|
+| 1 | [kbsns/Enshrouded-server-save-edit-tools](https://github.com/kbsns/Enshrouded-server-save-edit-tools) | MIT | where the flame level is stored |
+| 2 | [Kombuchelada/enshrouded-save](https://github.com/Kombuchelada/enshrouded-save) | MIT | template palette in `entity_chunk00`; template guids and English names of the entries in `TEMPLATES` from its `data/names.json` |
+
+German names in `TEMPLATES` are the in-game names (via the shroud-words dictionary).
+
 ## Trademarks
 
 Enshrouded is a trademark of Keen Games GmbH. shroud-reader is an independent

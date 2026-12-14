@@ -2,7 +2,7 @@
 // No dependencies. zstd decompression is passed in (see README).
 // SPDX-License-Identifier: MIT
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 
 /**
  * Safety limits. A save file is untrusted input: these caps keep broken or crafted
@@ -347,8 +347,9 @@ export function customNames(data) {
  * Containers (chests, workstations) in entity_chunk00. Needs a set of valid item ids,
  * e.g. from a community item list, because records are found by pattern.
  */
-export function containers(data, items, names = {}) {
+export function containers(data, items, names = {}, extra) {
   if (!data || !items) return [];
+  const palette = templates(data);
   const has = (id) => (items.has ? items.has(id) : id in items);
   const v = dv(data), out = [];
   const slot = (p) => {
@@ -372,7 +373,9 @@ export function containers(data, items, names = {}) {
       const id = key.subarray(0, 6).some((x) => x) ? hex(key) : '@' + (p - 11);
       const k = p - 11, tagged = k >= 5 && data[k - 5] === 0x09;
       const typ_hash = tagged ? hex(data.subarray(k - 4, k)) : null;
-      out.push({ id, name: names[hex(key)] ?? null, typ, typ_hash, art: CONTAINER_TYPES[typ_hash] ?? null, plaetze: cap, belegt: slots.length, slots, offset: p - 11 });
+      const template = templateAt(data, k, palette) ?? CONTAINER_TYPES[typ_hash]?.guid ?? (typ === 2 ? stationTemplate(data, k, palette) : null);
+      const tn = templateName(template, extra), kind = TEMPLATES[template]?.kind ?? (typ === 2 ? 'station' : tagged ? 'chest' : null);
+      out.push({ id, name: names[hex(key)] ?? null, kind, typ, typ_hash, template, art: tn.en, art_de: tn.de, plaetze: cap, belegt: slots.length, slots, offset: p - 11 });
       p = q;
       continue;
     }
@@ -382,10 +385,80 @@ export function containers(data, items, names = {}) {
 }
 
 /**
- * Known container type hashes (u32 before the name key, after kind byte 0x09).
- * Seen in saves, meaning still to be matched in the game; extend when known.
+ * Templates (blueprints) of placed objects, keyed by template guid.
+ * Matched via data/names.json of Kombuchelada/enshrouded-save (MIT), German names from the game.
+ * Other templates: pass your own map as `opts.templates` (guid → name).
  */
-export const CONTAINER_TYPES = {};
+export const TEMPLATES = {
+  'bc9da485-1665-46fa-aa45-c40911719925': { en: 'Huge Magic Chest', de: 'Riesige magische Truhe', kind: 'chest', hash: '0c17d5f7' },
+  '439225f1-191d-415c-a335-013419b202e7': { en: 'Large Magic Chest', de: 'Große magische Truhe', kind: 'chest', hash: '12c66adb' },
+  '35258d2b-393e-4d04-9392-bd990be5ae61': { en: 'Medium Magic Chest', de: 'Mittelgroße magische Truhe', kind: 'chest', hash: '5f2dd992' },
+  '955ba32f-08ea-414d-bd98-ac75990aef04': { en: 'Small Magic Chest', de: 'Kleine magische Truhe', kind: 'chest', hash: '517714f1' },
+  'bdebd6a9-9e59-4c65-b056-ad0070db97dc': { en: 'Large Chest', de: 'Große Truhe', kind: 'chest', hash: 'f1e9a0fa' },
+  'd47db835-fe54-44fd-b5b3-d6c340673c41': { en: 'Wooden Chest', de: 'Holztruhe', kind: 'chest', hash: 'ee3c9c4d' },
+  '5a855cee-052a-4152-82f7-a0a5a9a78868': { en: 'Ground Sign', de: 'Bodenschild', kind: 'sign', hash: '418aa5f1' },
+  '0faa19b6-4b26-4d28-976d-6be4de75e373': { en: 'Wall Sign', de: 'Wandschild', kind: 'sign', hash: '97ed61bf' },
+  '257f37ee-38b8-4b98-a1b4-c021b2cdc2de': { en: 'Notice Board', de: 'Anschlagbrett', kind: 'sign', hash: '599bff5b' },
+  '4ab7d345-09ff-4e5e-9e86-531f67a253bd': { en: 'Fish Trophy Board', de: 'Fisch Trophäenhalter', kind: 'sign', hash: '046cb1a7' },
+  '633c342a-ad89-4b53-831e-f795a1d0e4bf': { en: 'Seedbed', de: 'Saatbeet', kind: 'station' },
+  'c57f0c12-9054-459a-a05b-c66a0cdfff24': { en: 'Grinding Stones', de: 'Schleifstein', kind: 'station' },
+  '0f9e0a09-0010-44d3-8c72-8558ec5f7a34': { en: 'Blast Furnace', de: 'Hochofen', kind: 'station' },
+  'a0f9182f-4db5-4c2a-b82d-4a6db0b0071d': { en: 'Smelter', de: 'Schmelze', kind: 'station' },
+  '7e4a8652-468b-4aa0-b954-039775e9e9b8': { en: 'Charcoal Kiln', de: 'Holzkohleofen', kind: 'station' },
+  '1cd1549d-4e80-4f7d-8fcc-50c229354979': { en: 'Laboratory', de: 'Labor', kind: 'station' },
+  '0475005b-c1d9-4816-ad4d-94d9fffae417': { en: 'Alchemy Station', de: 'Alchemietisch', kind: 'station' },
+  'a7f8bd1b-a9d3-4dbc-b1c2-b030c64de456': { en: 'Spinning Machine', de: 'Spinnmaschine', kind: 'station' },
+};
+
+/** Container type hash (u32 after kind byte 0x09) → template entry. */
+export const CONTAINER_TYPES = Object.fromEntries(Object.entries(TEMPLATES).filter(([, t]) => t.hash).map(([g, t]) => [t.hash, { guid: g, ...t }]));
+
+const guidString = (b) => {
+  const h = hex([3, 2, 1, 0, 5, 4, 7, 6, 8, 9, 10, 11, 12, 13, 14, 15].map((i) => b[i]));
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+};
+
+/** Template palette at the start of entity_chunk00: u16 n · n × template guid. */
+export function templates(data) {
+  if (!data || data.length < 2) return [];
+  const n = dv(data).getUint16(0, true);
+  if (2 + 16 * n > data.length) return [];
+  return Array.from({ length: n }, (_, i) => guidString(data.subarray(2 + 16 * i, 18 + 16 * i)));
+}
+
+/** Template guid of the record whose name key starts at `k` (marker 00 20 · u16 palette index, 9 bytes before). */
+function templateAt(data, k, palette) {
+  if (k < 9 || data[k - 9] !== 0x00 || data[k - 8] !== 0x20) return null;
+  return palette[data[k - 7] | (data[k - 6] << 8)] ?? null;
+}
+
+/** Workstations (container type byte 2) have no name key: nearest record marker within 64 bytes before. */
+function stationTemplate(data, k, palette) {
+  for (let q = k - 4; q >= Math.max(0, k - 64); q--) {
+    if (data[q] === 0x00 && data[q + 1] === 0x20) { const i = data[q + 2] | (data[q + 3] << 8); if (i < palette.length) return palette[i]; }
+  }
+  return null;
+}
+
+function templateName(guid, extra) {
+  if (!guid) return { en: null, de: null };
+  const t = TEMPLATES[guid], x = extra?.[guid];
+  const ext = Array.isArray(x) ? x[0] : x;
+  return { en: t?.en ?? ext ?? null, de: t?.de ?? null };
+}
+
+/**
+ * Flame level of the world. Stored twice: world_metadata u32 at 53 and miscellaneous u8 at 20
+ * (described by kbsns/Enshrouded-server-save-edit-tools). Matches the level the game shows.
+ */
+export function flameLevel(ksd) {
+  const wm = block(ksd, 'world_metadata'), mi = block(ksd, 'miscellaneous');
+  const ok = (x) => (x != null && x >= 0 && x <= 50 ? x : null);
+  const a = ok(wm && wm.length >= 57 ? dv(wm).getUint32(53, true) : null);
+  const b = ok(mi && mi.length > 20 ? mi[20] : null);
+  if (a == null && b == null) return null;
+  return { level: a ?? b, consistent: a == null || b == null || a === b };
+}
 
 /**
  * Bases. Block `baseNN` starts with GUID (16 bytes) and 6 × u32 bounding box
@@ -420,10 +493,12 @@ export function bases(ksd, names = {}) {
  * Named objects in entity_chunk00: every place a custom_strings key is used.
  * kind: 'basis' (0x20 · GUID · level before the key), 'behaelter' (0x09 · u32 type hash),
  * 'schild' (0x01 · u32 type hash, text is the sign), null when unknown (e.g. the player).
+ * `template` is the template guid, `art` / `art_de` its name when known (TEMPLATES or `extra`).
  */
-export function namedObjects(ksd, names = customNames(block(ksd, 'custom_strings'))) {
+export function namedObjects(ksd, names = customNames(block(ksd, 'custom_strings')), extra) {
   const ent = block(ksd, 'entity_chunk00'), out = [];
   if (!ent) return out;
+  const palette = templates(ent);
   const keys = new Map(Object.keys(names).map((k) => [k, names[k]]));
   for (let p = 5; p + 8 <= ent.length; p++) {
     const key = hex(ent.subarray(p, p + 8));
@@ -432,7 +507,8 @@ export function namedObjects(ksd, names = customNames(block(ksd, 'custom_strings
     if (p >= 18 && ent[p - 18] === 0x20 && ent[p - 1] >= 1 && ent[p - 1] <= 4) kind = 'basis';
     else if (ent[p - 5] === 0x09) { kind = 'behaelter'; typ_hash = hex(ent.subarray(p - 4, p)); }
     else if (ent[p - 5] === 0x01) { kind = 'schild'; typ_hash = hex(ent.subarray(p - 4, p)); }
-    out.push({ name: keys.get(key), key, kind, typ_hash, offset: p });
+    const template = kind === 'basis' ? null : templateAt(ent, p, palette), tn = templateName(template, extra);
+    out.push({ name: keys.get(key), key, kind, typ_hash, template, art: tn.en, art_de: tn.de, offset: p });
     p += 7;
   }
   return out;
@@ -452,18 +528,23 @@ export function readCharacter(ksd) {
   };
 }
 
-/** World save as entities. `opts.items`: Set or object of valid item ids (enables containers). */
+/**
+ * World save as entities. `opts.items`: Set or object of valid item ids (enables containers).
+ * `opts.templates`: optional map template guid → name for templates not in TEMPLATES.
+ */
 export function readWorld(ksd, opts = {}) {
   const meta = block(ksd, 'world_metadata');
   const names = customNames(block(ksd, 'custom_strings'));
   return {
     kind: 'world',
     header: ksd.header,
-    world: { name: meta ? lpString(meta, 16)?.text ?? null : null, guid: meta ? hex(meta.subarray(0, 16)) : null, saved_at: ksd.header.time },
+    world: { name: meta ? lpString(meta, 16)?.text ?? null : null, guid: meta ? hex(meta.subarray(0, 16)) : null, saved_at: ksd.header.time,
+      flame_level: flameLevel(ksd)?.level ?? null, flame_consistent: flameLevel(ksd)?.consistent ?? null },
     names,
     bases: bases(ksd, names),
-    objects: namedObjects(ksd, names),
-    containers: containers(block(ksd, 'entity_chunk00'), opts.items, names),
+    objects: namedObjects(ksd, names, opts.templates),
+    templates: templates(block(ksd, 'entity_chunk00')),
+    containers: containers(block(ksd, 'entity_chunk00'), opts.items, names, opts.templates),
     sections: ksd.blocks.map((x) => ({ name: x.name, type: x.type, size: x.size })),
   };
 }

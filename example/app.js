@@ -72,14 +72,19 @@ function renderFriendly() {
 
   // Tagebuch: left column world, right column character
   const named = wo ? [...new Set(Object.values(wo.names).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')) : [];
+  const boxes = wo ? wo.objects.filter((o) => o.kind === 'behaelter' || o.kind === 'schild') : [];
+  const byType = Object.entries(boxes.reduce((g, o) => ((g[o.art_de ?? 'Unbekannt'] ??= []).push(o), g), {}))
+    .sort(([a], [b]) => a.localeCompare(b, 'de'))
+    .map(([art, list]) => ({ label: art, badge: list.length, items: list.map((o) => o.name.replace(/\n+/g, ' ')).sort((a, b) => a.localeCompare(b, 'de')) }));
   if (wo) nodes.push({ label: 'Weltfortschritt', tab: 'tb', color: '#ffd27a', open: true, children: [
     mist('Quests', 'Dafür brauchen wir das Quest-Verzeichnis des Spiels.'),
-    mist('Die Flamme', 'Flammenstufe und Altäre sind noch nicht gedeutet.'),
+    wo.world.flame_level != null ? { label: 'Die Flamme', badge: `Stufe ${wo.world.flame_level}`, color: '#ff9a5c',
+      items: [`Flammenstufe ${wo.world.flame_level}`, `${wo.bases.length} Flammenaltäre`] } : mist('Die Flamme'),
     mist('Überlebende'),
     { label: 'Basen', badge: wo.bases.length, color: '#9fd36b',
       items: wo.bases.map((b, i) => ({ text: `${b.name ?? `Basis ${i + 1}`}${b.stufe ? ` · Stufe ${b.stufe}` : ""}`, title: b.mitte ? `${b.baugebiet_m} m Baugebiet, Mitte ${Math.round(b.mitte.x)} / ${Math.round(b.mitte.z)}, ${fmt(Math.round(b.size / 1024))} KB Bauwerk` : `${fmt(Math.round(b.size / 1024))} KB Bauwerk` })) },
-    { label: 'Truhen und Werkstätten', badge: named.length + ' mit Namen', color: '#f3d2a8',
-      title: 'Behälter, denen du einen Namen gegeben hast', items: named },
+    { label: 'Truhen und Schilder', badge: boxes.length + ' mit Namen', color: '#f3d2a8',
+      title: 'Behälter und Schilder, denen du einen Namen gegeben hast', children: byType },
   ] });
   if (ch) nodes.push({ label: 'Persönliches Wissen', tab: 'tb', color: '#c084fc', open: true, children: [
     { label: 'Wissen', badge: fmt(ch.knowledge?.known), color: '#e2c6ff', items: ch.knowledge ? [
@@ -91,6 +96,7 @@ function renderFriendly() {
   // Welt
   if (wo) nodes.push({ label: wo.world.name || 'Welt', tab: 'we', color: '#7fd1ff', open: true, children: [
     { label: 'Zuletzt gespeichert', badge: when(wo.world.saved_at) },
+    wo.world.flame_level != null ? { label: 'Flammenstufe', badge: wo.world.flame_level } : null,
     ch ? { label: 'Karte', color: '#bff5c6', items: [`${(ch.fog.revealed * 100).toFixed(1)} % aufgedeckt`, `${fmt(ch.markers.length)} eigene Marker`] } : null,
     { label: 'Basen', badge: wo.bases.length },
     { label: 'Eigene Namen', badge: named.length, items: named },

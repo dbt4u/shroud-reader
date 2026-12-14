@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 - 2026-12-14
+
+1. `flameLevel()`: flame level of the world, read from `world_metadata` and `miscellaneous`, with a check that both agree. `readWorld().world.flame_level`. Checked against six snapshots of one world (4, 4, 6, 6, 8, 8).
+2. `templates()`: the template palette at the start of `entity_chunk00` (505 templates in the test world). Placed objects point into it.
+3. `TEMPLATES`: built-in names (English and German) for chests, signs and workstations: Huge, Large, Medium and Small Magic Chest, Large Chest, Wooden Chest, Ground Sign, Wall Sign, Notice Board, Fish Trophy Board, Seedbed, Grinding Stones, Blast Furnace, Smelter, Charcoal Kiln, Laboratory, Alchemy Station, Spinning Machine. More via `opts.templates`.
+4. `containers()` tells chests from workstations: `kind` (`chest`, `station`), `template`, `art`, `art_de`. In the test world 29 of 32 containers are named.
+5. `namedObjects()` returns `template`, `art`, `art_de` for chests and signs.
+6. `CONTAINER_TYPES` now maps the type hash to its template.
+7. Example page: flame level in the journal and the world tab, named chests and signs grouped by type.
+8. NOTICE credits the projects whose format notes helped (kbsns, Kombuchelada).
+9. npm package on hold; use jsDelivr in the browser or a git URL in Node.
+
 ## 0.3.0 - 2026-12-14
 
 From the first feedback, checked against a real world (12 bases).

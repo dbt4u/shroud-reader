@@ -14,18 +14,18 @@ Kanban
 ├── 1. Wolke
 │   └── [T-07] (s) fogAt(x, z) und alle Marker-Symbole benannt
 ├── 2. Backlog
-│   ├── [T-14] (m) Im Spiel zuordnen: Typ-Hashes, Y-Nullpunkt, Objektpositionen
+│   ├── [T-14] (m) Im Spiel prüfen: Flammenstufe BigOne, Y-Nullpunkt, Objektpositionen
 │   ├── [T-13] (s) Kleinkram aus dem Feedback
-│   ├── [T-01] (m) 0.4: Kataloge von außen (Geschichten, Sets, Tutorial, Quests)
-│   ├── [T-02] (m) 0.5: Spielstand weiter deuten (Einstellungen, Flamme, Überlebende, Rucksack)
-│   ├── [T-03] (s) 0.6: Feldnamen festlegen, Doku je Funktion
-│   ├── [T-04] (s) 0.6: npm-Paket
+│   ├── [T-01] (m) 0.5: Kataloge von außen (Geschichten, Sets, Tutorial, Quests)
+│   ├── [T-02] (m) 0.6: Spielstand weiter deuten (Einstellungen, Überlebende, Rucksack, Charakterbogen)
+│   ├── [T-03] (s) 0.7: Feldnamen festlegen, Doku je Funktion
 │   ├── [T-05] (s) Hash-Feld im Blockverzeichnis klären
 │   ├── [M-02] (s) Force-Push-Sperre auf Codeberg prüfen
 │   └── [M-01] (s) 1.0: signierte Tags und Commits
 ├── 3. WIP
 ├── 4. Ready
 ├── 5. Done
+│   ├── [T-15] (m) 0.4.0: Flammenstufe, Bauplan-Palette, Truhen und Werkstätten benannt
 │   ├── [T-10] (m) Basen: Stufe, Lage, Name (FR-1)
 │   ├── [T-11] (m) Höhe Y überall (FR-1b)
 │   ├── [T-12] (m) Objekttypen in entity_chunk00 (FR-2, FR-3)
@@ -34,6 +34,7 @@ Kanban
 │   ├── [T-06] (m) 0.1.0 bis 0.2.1: Datei-Ebene, Entitäten, Flammenblut-Ansicht, Härtung
 │   └── [M-03] (s) Repos auf Codeberg und GitHub, Sync über den Client, Pages
 └── 6. OnHold
+    └── [T-04] (s) npm-Paket, nur bei echter Nachfrage
 ```
 
 ## [1] Wolke
@@ -43,8 +44,8 @@ Spec 3.2 Nr. 2 und 3. Hilfsfunktion `fogAt(x, z)` für Meterkoordinaten. Die vie
 
 ## [2] Backlog
 
-### [T-14] (m) Im Spiel zuordnen: Typ-Hashes, Y-Nullpunkt, Objektpositionen
-1. Behälter-Hashes (12c66adb, 0c17d5f7, 517714f1, 5f2dd992, f1e9a0fa) im Spiel Truhe/Werkstatt zuordnen, in `CONTAINER_TYPES` eintragen.
+### [T-14] (m) Im Spiel prüfen: Flammenstufe BigOne, Y-Nullpunkt, Objektpositionen
+1. ~~Behälter-Hashes zuordnen~~ erledigt in 0.4.0 über die Bauplan-Palette. Neu: Gegenprobe Flammenstufe mit BigOne-Spielstand (Anzeige 9).
 2. Nullpunkt von Y: an bekannter Stelle (Meer, Weltboden) Basis oder Objekt mit Höhe vergleichen.
 3. Positionen von Truhen, Werkstätten, Schildern in entity_chunk00 finden (zwei Spielstände, eine Truhe versetzt).
 
@@ -56,17 +57,14 @@ Spec 3.2 Nr. 2 und 3. Hilfsfunktion `fogAt(x, z)` für Meterkoordinaten. Die vie
 5. `MARKER_SYMBOLS`: 4 Einträge mit `?` (siehe [T-07]).
 Feldsprache (FR Punkt 5) gehört zu [T-03]: Vorschlag API englisch ab 1.0. FR-4 und FR-5 gehören zu [T-02], Methode: zwei Spielstände mit genau einer Änderung vergleichen.
 
-### [T-01] (m) 0.4: Kataloge von außen (Geschichten, Sets, Tutorial, Quests)
+### [T-01] (m) 0.5: Kataloge von außen (Geschichten, Sets, Tutorial, Quests)
 Spec 3.2 Nr. 5 und 10, Spec 3.3. Die Kennungen stehen im Wissen (`player_knowledge`). Namen und Zuordnung kommen aus Spieldaten (`JournalRegistryResource`) und Community-Listen, heute abgeglichen im Lab mit `Reiseberichte/Kyba/skripte/journal_abgleich.py`. Die Library nimmt dafür eine Zuordnungsliste von außen an, wie die Gegenstands-IDs für Truhen. Format festlegen, ohne Inhalte von Keen im Repo. Danach zeigt die Flammenblut-Ansicht diese Punkte wie im Tagebuch. Herkunft: Lab-Kanban [M-21].
 
-### [T-02] (m) 0.5: Spielstand weiter deuten (Einstellungen, Flamme, Überlebende, Rucksack)
+### [T-02] (m) 0.6: Spielstand weiter deuten (Einstellungen, Überlebende, Rucksack, Charakterbogen)
 Spec 3.2 Nr. 6, 11, 12, 13. `game_settings` (127 Byte, Reihenfolge wie Server-Config), Flammenstufe und Altäre, Überlebende (vermutlich `entity_chunk00`), Rucksack (`player_character`, 38 Gegenstände erkannt). Grundlage: Fragen 11 und 20 in `docs/tools/ksd-js-strukturen.md` im Lab. Herkunft: Lab-Kanban [M-22].
 
-### [T-03] (s) 0.6: Feldnamen festlegen, Doku je Funktion
+### [T-03] (s) 0.7: Feldnamen festlegen, Doku je Funktion
 Spec 4. Heute gemischt Deutsch (`farbe`, `plaetze`) und Englisch. Entscheiden, mit Übergangs-Aliasen, dann JSDoc je Funktion.
-
-### [T-04] (s) 0.6: npm-Paket
-Spec 4. `package.json` ist vorbereitet (`exports`, `files`). Veröffentlichen erst nach [T-03].
 
 ### [T-05] (s) Hash-Feld im Blockverzeichnis klären
 Spec 3.1 Nr. 3. Fünftes Feld je Verzeichniseintrag (u32), vermutlich Hash über den Blocknamen.
@@ -82,6 +80,10 @@ Spec 5 Nr. 6. Schlüssel (SSH oder GPG) bei Codeberg und GitHub hinterlegen, ab 
 ## [4] Ready
 
 ## [5] Done
+
+### [T-15] (m) 0.4.0: Flammenstufe, Bauplan-Palette, Truhen und Werkstätten benannt
+Aus Re-Prio 2026-12-14. Quellen aus dem Dialog „Ev laden“: kbsns (Flammenstufe), Kombuchelada (Palette, names.json). Ersetzt Teil 1 von [T-14] und die Flamme aus [T-02].
+Erledigt in 0.4.0. Gegenprobe Flammenstufe mit BigOne-Spielstand (9) steht aus, siehe [T-14].
 
 ### [T-12] (m) Objekttypen in entity_chunk00 (FR-2, FR-3)
 Kennbyte `09`/`01` plus 4 Byte Typ-Hash. `namedObjects()` mit kind, `containers()` mit Typ (Truhe/Werkstatt). Hash-Tabelle im Spiel zuordnen.
@@ -120,3 +122,6 @@ Details in [changelog.md](../changelog.md).
 Ein `git push` geht an beide Remotes, GitHub kennt Codeberg nicht. Pages auf beiden, Tags `v*` geschützt.
 
 ## [6] OnHold
+
+### [T-04] (s) npm-Paket, nur bei echter Nachfrage
+OnHold seit 2026-12-14. Browser über jsDelivr mit SRI, Node über `npm install git+https://codeberg.org/ClairLibre/shroud-reader.git#vX.Y.Z`. npm wäre eine weitere Plattform mit Konto und Token. `package.json` ist vorbereitet (`exports`, `files`), falls doch.
