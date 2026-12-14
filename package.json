@@ -1,0 +1,16 @@
+{
+  "name": "shroud-reader",
+  "version": "0.1.0",
+  "description": "Read Enshrouded save files (.ksd) in the browser and in Node. No dependencies.",
+  "type": "module",
+  "main": "src/node.js",
+  "browser": "src/shroud-reader.js",
+  "exports": {
+    ".": { "browser": "./src/shroud-reader.js", "node": "./src/node.js", "default": "./src/shroud-reader.js" }
+  },
+  "bin": { "shroud-reader": "src/cli.js" },
+  "files": ["src"],
+  "engines": { "node": ">=22.15" },
+  "keywords": ["enshrouded", "savegame", "ksd", "zstd"],
+  "license": "MIT"
+}

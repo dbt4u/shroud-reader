@@ -1,0 +1,3 @@
+*.ksd
+*.ksd.backup-*
+node_modules/

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>shroud-reader</title>
+<link rel="stylesheet" href="example/wisdom-tree.css">
+<style>
+  html,body{margin:0;height:100%;background:#0b0f0c;color:#dfe9e0;font:15px/1.5 system-ui,sans-serif}
+  main{max-width:760px;padding:24px}
+  h1{font-size:26px;color:#ffd27a;margin:0 0 4px}
+  p{margin:6px 0 14px;color:#9fb3a2}
+  a{color:#7fd1ff}
+  #drop{border:2px dashed #7be08a88;border-radius:10px;padding:28px;text-align:center;cursor:pointer;color:#bff5c6}
+  #drop.over{background:#7be08a22;border-color:#7be08a}
+  #msg{margin-top:12px;color:#ffb366;min-height:1.5em}
+  #fog{display:none;margin-top:16px;width:min(100%,640px);image-rendering:pixelated;border:1px solid #333;border-radius:6px}
+  code{color:#cdeeff}
+</style>
+</head>
+<body>
+<main>
+  <h1>shroud-reader</h1>
+  <p>Liest Enshrouded-Spielstände (<code>.ksd</code>) direkt im Browser. Nichts wird hochgeladen.
+     Quelle: <a href="https://codeberg.org/ClairLibre/shroud-reader">codeberg.org/ClairLibre/shroud-reader</a></p>
+  <div id="drop" tabindex="0">Spielstände hierher ziehen oder klicken<br><small>character0.ksd, world0.ksd, global.ksd</small></div>
+  <input id="file" type="file" accept=".ksd,.backup-0,.backup-1,.backup-2,.backup-3,.backup-4,.backup-5,.backup-6,.backup-7,.backup-8,.backup-9" multiple hidden>
+  <div id="msg"></div>
+  <canvas id="fog" width="1280" height="1280" title="Nebelkarte, aufgedeckte Zellen"></canvas>
+</main>
+<script type="module">
+import { readKsd, kind, strings, fogOfWar, VERSION } from './src/shroud-reader.js';
+import { createWisdomTree } from './example/wisdom-tree.js';
+
+const $ = (id) => document.getElementById(id);
+const tree = createWisdomTree(document.body, { storageKey: 'sr-wt', nodes: [{ label: 'Noch kein Spielstand geladen' }] });
+
+// zstd: native DecompressionStream where the browser has it, otherwise vendor/fzstd.js if present.
+async function zstdDecoder() {
+  try {
+    new DecompressionStream('zstd');
+    return async (frame) => new Uint8Array(await new Response(new Blob([frame]).stream().pipeThrough(new DecompressionStream('zstd'))).arrayBuffer());
+  } catch { /* not supported */ }
+  try {
+    const m = await import('./vendor/fzstd.js');
+    return async (frame) => m.decompress(frame);
+  } catch { return null; }
+}
+
+const fmt = (n) => n == null ? '?' : n.toLocaleString('de-DE');
+const names = { character: 'Charakter', world: 'Welt', global: 'Global', unknown: 'Unbekannt' };
+const loaded = new Map();
+
+async function load(files) {
+  const unz = await zstdDecoder();
+  $('msg').textContent = unz ? '' : 'Dieser Browser kann zstd nicht entpacken, gezeigt werden Kopf und Blockliste.';
+  for (const f of files) {
+    try {
+      const k = readKsd(new Uint8Array(await f.arrayBuffer()));
+      if (unz) for (const b of k.blocks) if (b.frame) { b.data = await unz(b.frame); b.size = b.data.length; }
+      loaded.set(f.name, k);
+    } catch (e) { $('msg').textContent = `${f.name}: ${e.message}`; }
+  }
+  render();
+}
+
+function render() {
+  const tabs = [], nodes = [];
+  for (const [file, k] of loaded) {
+    const kd = kind(k), id = file;
+    tabs.push({ id, label: names[kd] + (file.includes('backup') ? ' ' + file.split('.').pop() : '') });
+    const h = k.header;
+    const nodeKids = [
+      { label: 'Kopf', color: '#ffd27a', items: [
+        `Datei ${file}`, `Revision ${fmt(h.revision)}`, `Gespeichert ${h.time.toLocaleString('de-DE')}`,
+        `Größe ${fmt(h.fileSize)} Byte`, `GUID ${h.guid}`] },
+      { label: 'Blöcke', badge: k.blocks.length, color: '#7fd1ff', children: k.blocks.map((b) => ({
+        label: b.name ?? `block ${b.index}`, badge: `${b.codec} · ${fmt(b.size)} B`, color: b.codec === 'zstd' ? '#c084fc' : '#9fd36b',
+        items: [`Typ 0x${b.type.toString(16)} · Flag ${b.flag}`, `Schlüssel 0x${b.key.toString(16)}`, `Offset ${fmt(b.offset)}`] })) },
+    ];
+    for (const n of ['character_data', 'custom_strings', 'world_metadata']) {
+      const b = k.blocks.find((x) => x.name === n);
+      const s = b?.data ? [...new Set(strings(b.data, 4))] : [];
+      if (s.length) nodeKids.push({ label: n === 'custom_strings' ? 'Beschriftungen' : n === 'world_metadata' ? 'Welt' : 'Texte', badge: s.length, color: '#f3d2a8', items: s });
+    }
+    const fog = fogOfWar(k);
+    if (fog) {
+      nodeKids.push({ label: 'Nebelkarte', badge: (fog.revealed * 100).toFixed(1) + ' %', color: '#e2c6ff', items: ['aufgedeckter Anteil, Raster 1280 × 1280'] });
+      drawFog(fog);
+    }
+    nodes.push({ label: names[kd], tab: id, open: true, children: nodeKids });
+  }
+  nodes.push({ label: 'Über', color: '#9a9a9a', items: [`shroud-reader ${VERSION}`, 'Spielstände bleiben auf diesem Gerät.'] });
+  tree.set(nodes, tabs);
+}
+
+function drawFog(fog) {
+  const c = $('fog'), ctx = c.getContext('2d'), img = ctx.createImageData(fog.width, fog.height);
+  for (let i = 0; i < fog.cells.length; i++) {
+    const v = fog.cells[i], o = i * 4;
+    img.data[o] = v ? 191 : 17; img.data[o + 1] = v ? 245 : 22; img.data[o + 2] = v ? 198 : 18; img.data[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0); c.style.display = 'block';
+}
+
+const drop = $('drop');
+drop.onclick = () => $('file').click();
+drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') $('file').click(); };
+$('file').onchange = (e) => load([...e.target.files]);
+for (const t of ['dragenter', 'dragover']) drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add('over'); });
+for (const t of ['dragleave', 'drop']) drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove('over'); });
+drop.addEventListener('drop', (e) => load([...e.dataTransfer.files]));
+</script>
+</body>
+</html>

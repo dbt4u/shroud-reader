@@ -1,0 +1,93 @@
+// Baum der Weisheit: floating, draggable, collapsible tree panel.
+// Taken from the Nebeltüte map and made data driven.
+// SPDX-License-Identifier: MIT
+//
+// createWisdomTree(host, {
+//   title: 'Baum der Weisheit',
+//   storageKey: 'wt',                 // localStorage prefix for position, width, open state
+//   tabs: [{ id, label }],            // optional; nodes with `tab` show only on their tab
+//   nodes: [{ label, title?, color?, tab?, open?, items?: [string|{text,title}], children?: [node] }]
+// }) -> { set(nodes, tabs?), el }
+
+const get = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
+const h = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null) continue;
+    if (k === 'style') e.style.cssText = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v);
+  }
+  e.append(...kids.flat().filter((x) => x != null));
+  return e;
+};
+
+export function createWisdomTree(host, opts = {}) {
+  const key = opts.storageKey || 'wt';
+  const title = opts.title || 'Baum der Weisheit';
+  const el = h('div', { class: 'wt', role: 'tree' });
+  const toggle = h('button', { class: 'wt-t', title: title + ' auf-/zuklappen', 'aria-expanded': 'true' }, '▾');
+  const head = h('div', { class: 'wt-h', title: 'Ziehen zum Verschieben, Doppelklick setzt zurück' }, h('span', { class: 'wt-ti' }, title), toggle);
+  const tabBar = h('div', { class: 'wt-tabs', role: 'tablist' });
+  const body = h('div', { class: 'wt-b' });
+  el.append(head, tabBar, body);
+  host.append(el);
+
+  let state = get(key + '-open') || {};
+  let tab = get(key + '-tab');
+
+  const node = (n, path) => {
+    const id = path + '/' + n.label;
+    const d = h('details', { 'data-tab': n.tab, style: n.color ? `--c:${n.color}` : null });
+    d.open = id in state ? state[id] : !!n.open;
+    d.addEventListener('toggle', () => { state[id] = d.open; put(key + '-open', state); });
+    d.append(h('summary', { title: n.title }, h('span', { class: 'wt-l' }, n.label), n.badge != null ? h('span', { class: 'wt-n' }, String(n.badge)) : null));
+    if (n.items?.length) {
+      d.append(h('ol', {}, n.items.map((it) => (typeof it === 'string' ? h('li', {}, it) : h('li', { title: it.title }, it.text)))));
+    }
+    for (const c of n.children || []) d.append(node(c, id));
+    if (n.html) d.append(n.html);
+    return d;
+  };
+
+  const showTab = (t) => {
+    tab = t; put(key + '-tab', t);
+    tabBar.querySelectorAll('button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
+    body.querySelectorAll(':scope > details').forEach((d) => { d.hidden = !!d.dataset.tab && d.dataset.tab !== t; });
+  };
+
+  function set(nodes, tabs = opts.tabs) {
+    body.replaceChildren(...(nodes || []).map((n) => node(n, '')));
+    tabBar.replaceChildren(...(tabs || []).map((t) => h('button', { role: 'tab', 'data-tab': t.id, onclick: () => showTab(t.id) }, t.label)));
+    tabBar.hidden = !tabs?.length;
+    if (tabs?.length) showTab(tabs.some((t) => t.id === tab) ? tab : tabs[0].id);
+  }
+
+  // collapse
+  const collapse = (c) => { el.classList.toggle('collapsed', c); toggle.textContent = c ? '▸' : '▾'; toggle.setAttribute('aria-expanded', String(!c)); put(key + '-col', c); };
+  toggle.addEventListener('click', (e) => { e.stopPropagation(); collapse(!el.classList.contains('collapsed')); });
+  toggle.addEventListener('pointerdown', (e) => e.stopPropagation());
+  collapse(!!get(key + '-col'));
+
+  // drag
+  const place = (x, y) => {
+    const r = el.getBoundingClientRect();
+    x = Math.max(0, Math.min(innerWidth - r.width, x)); y = Math.max(0, Math.min(innerHeight - 40, y));
+    Object.assign(el.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' });
+  };
+  const pos = get(key + '-pos'); if (pos) place(...pos);
+  const w = get(key + '-w'); if (w) el.style.width = w + 'px';
+  let d0 = null;
+  head.addEventListener('pointerdown', (e) => { const r = el.getBoundingClientRect(); d0 = [e.clientX - r.left, e.clientY - r.top]; head.setPointerCapture(e.pointerId); e.preventDefault(); });
+  head.addEventListener('pointermove', (e) => { if (d0) place(e.clientX - d0[0], e.clientY - d0[1]); });
+  const end = () => { if (!d0) return; d0 = null; const r = el.getBoundingClientRect(); put(key + '-pos', [r.left, r.top]); };
+  head.addEventListener('pointerup', end); head.addEventListener('pointercancel', end);
+  head.addEventListener('dblclick', () => {
+    Object.assign(el.style, { left: '', top: '', right: '', bottom: '', width: '' });
+    for (const k of ['-pos', '-w']) try { localStorage.removeItem(key + k); } catch { /* ignore */ }
+  });
+  let t;
+  new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => { if (el.style.width) put(key + '-w', Math.round(el.getBoundingClientRect().width)); }, 200); }).observe(el);
+
+  set(opts.nodes, opts.tabs);
+  return { el, set };
+}
