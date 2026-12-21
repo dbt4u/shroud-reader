@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.5.1 - 2026-12-21
+
+Answers the request of the Nebeltüte for item ids. First release with the catalog; 0.5.0 was not published on its own.
+
+1. `inventory()` and `readCharacter().inventory`: worn equipment (`EQUIPMENT_SLOTS`, 16 places from head to backpack, looks included), the bag and the extra room of the backpack. Checked against 29 character saves from October to December 2026, no unknown item. A brand-new character without a bag gives null.
+2. Catalog items carry `text_id`, the id used in the language tables of the game and in shroud-words, and `debug`, the internal name.
+3. `openCatalog().byText(id)` returns all items of a text id. It is a list: 442 text ids name more than one item.
+4. The catalog is now 947 KB (about 300 KB compressed).
+5. Example page: equipment, bag and backpack of the character.
+6. `shroud-reader.html`: the example page in one file, opens by double click without server or internet. Built by `tools/standalone.mjs`, linked on the example page.
+7. The tree starts at the top right and scrolls inside the window instead of growing out of it.
+
+## 0.5.0 - 2026-12-21
+
+The reader now understands what it reads.
+
+Fixed:
+
+1. `containers()` cut chests short. It stopped at the first item missing in the item list and misread items with a level, gem or fill level. Every chest is now read to its last slot: 707 instead of 295 slots in the test world.
+2. `platz` was the place of the following item. It is now the item's own place and starts at 0.
+3. `plaetze` was the number of filled slots. It is now the size of the chest (rows × 8); `belegt` is the number of filled slots.
+4. German name of the Charcoal Kiln: Kohle-Brennofen.
+
+New:
+
+5. `catalog/enshrouded.js`: catalog of Enshrouded 1.0.2.4 with 4,386 items (German and English name, class, stack size, rarity, tier), 1,724 templates, 2,570 recipes, workshops and props. Optional, 745 KB (about 220 KB compressed).
+6. `openCatalog()` with `item`, `template`, `recipe`, `category`, `workshop`, `prop`. Pass it as `{ catalog }` to `entities`, `readWorld` or `readCharacter`.
+7. With the catalog, `containers()` also finds troughs, showcases and animals with produce (`kind`: `chest`, `station`, `trough`, `showcase`, `animal`): 56 instead of 32 containers in the test world. Without it, magic chests are still read.
+8. Slots carry `stufe` (item level); containers carry `unbekannt`, the number of items missing in the catalog.
+9. `knowledge` lists the known `items` and `recipes`; everything else is in `other`.
+10. `tools/catalog.mjs` builds the catalog for a new game version.
+11. Example page: contents of chests, workstations, troughs and showcases, known items by class, known recipes by workshop with ingredients.
+12. `test/containers.js` tests containers and catalog without a save file; the fuzz test uses the catalog.
+
 ## 0.4.0 - 2026-12-14
 
 1. `flameLevel()`: flame level of the world, read from `world_metadata` and `miscellaneous`, with a check that both agree. `readWorld().world.flame_level`. Checked against six snapshots of one world (4, 4, 6, 6, 8, 8).

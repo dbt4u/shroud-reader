@@ -2,7 +2,8 @@
 // Security: save files are untrusted. Their text only ever reaches the page as text (textContent,
 // text nodes, attributes), never as HTML. The page's Content Security Policy blocks all network access.
 // SPDX-License-Identifier: MIT
-import { readKsdAsync, kind, strings, fogOfWar, entities, VERSION } from '../src/shroud-reader.js';
+import { readKsdAsync, kind, strings, fogOfWar, entities, openCatalog, VERSION } from '../src/shroud-reader.js';
+import rawCatalog from '../catalog/enshrouded.js';
 import { createWisdomTree } from './wisdom-tree.js';
 
 const $ = (id) => document.getElementById(id);
@@ -36,6 +37,7 @@ const fmt = (n) => n == null ? '?' : n.toLocaleString('de-DE');
 const when = (d) => d.toLocaleString('de-DE', { dateStyle: 'long', timeStyle: 'short' });
 const names = { character: 'Charakter', world: 'Welt', global: 'Global', unknown: 'Unbekannt' };
 const loaded = new Map();
+const catalog = openCatalog(rawCatalog);
 
 async function load(files, want) {
   const unz = await zstdDecoder();
@@ -48,7 +50,7 @@ async function load(files, want) {
       const broken = k.blocks.filter((b) => b.error).length;
       if (broken) $('msg').textContent = `${f.name}: ${broken} Block/Blöcke ließen sich nicht lesen.`;
       for (const [n, v] of loaded) if (kind(v.ksd) === kd) loaded.delete(n);
-      loaded.set(f.name, { ksd: k, ent: unz ? entities(k) : null });
+      loaded.set(f.name, { ksd: k, ent: unz ? entities(k, { catalog }) : null });
       const box = document.querySelector(`.drop[data-kind="${kd}"]`);
       if (box) { box.classList.add('ok'); box.querySelector('.st').textContent = `✓ ${f.name}, gespeichert ${when(k.header.time)}`; }
     } catch (e) { $('msg').textContent = `${f.name}: ${e.message}`; }
@@ -65,6 +67,53 @@ function render() {
 // --- Flammenblut view: like the Tagebuch, Karte and Charakter screens in the game ---------
 const mist = (label, why) => ({ label, cls: 'fog', badge: 'noch im Nebel', title: why || 'Das können wir aus dem Spielstand noch nicht lesen.' });
 
+const title = (x, id) => x?.de || x?.en || `Unbekannt (${id})`;
+const sorted = (list) => list.sort((a, b) => (a.text ?? a).localeCompare(b.text ?? b, 'de'));
+
+/** Items of a list of slots, equal items added up. Places kept for an item (count 0) are left out. */
+function contents(slots) {
+  const sum = new Map();
+  for (const s of slots) if (s.anzahl) sum.set(s.item_id, (sum.get(s.item_id) || 0) + s.anzahl);
+  return sorted([...sum].map(([id, n]) => ({ text: `${title(catalog.item(id), id)} × ${fmt(n)}`, title: catalog.item(id)?.en || '' })));
+}
+
+/** One container with its content. */
+function boxNode(c) {
+  const label = c.name || c.art_de || c.art || 'Behälter';
+  return { label, badge: c.kind === 'chest' ? `${c.belegt} / ${c.plaetze}` : c.belegt, title: c.kind === 'chest' ? `${c.art_de || c.art || ''}, ${c.belegt} von ${c.plaetze} Plätzen belegt` : c.art_de || c.art || '',
+    items: contents(c.slots) };
+}
+
+/** Several containers of the same name: Feldziege 1, Feldziege 2. */
+function numbered(nodes) {
+  const total = {}, at = {};
+  for (const n of nodes) total[n.label] = (total[n.label] || 0) + 1;
+  return nodes.map((n) => (total[n.label] > 1 ? { ...n, label: `${n.label} ${(at[n.label] = (at[n.label] || 0) + 1)}` } : n));
+}
+
+const CLASSES = { BuildTools: 'Bauen', Equipment: 'Ausrüstung', Weapons: 'Waffen', Materials: 'Materialien', Consumables: 'Verbrauchbares', Ammunition: 'Munition',
+  Customization: 'Aussehen', Collectibles: 'Sammelstücke', ColorPalette: 'Farben', Blueprints: 'Blaupausen', WeaponGem: 'Juwelen', Tools: 'Werkzeuge', AnimalFood: 'Tierfutter',
+  Instrument: 'Instrumente', FishingRod: 'Angeln', Currency: 'Währung' };
+const groups = (map) => [...map].map(([label, items]) => ({ label, badge: fmt(items.length), items: sorted(items) })).sort((a, b) => a.label.localeCompare(b.label, 'de'));
+const put = (map, key, x) => map.set(key, [...(map.get(key) || []), x]);
+
+function byClass(ids) {
+  const map = new Map();
+  for (const id of ids) { const x = catalog.item(id), top = (x.class || '').split('/')[0]; put(map, CLASSES[top] || 'Sonstiges', { text: title(x, id), title: x.en || '' }); }
+  return groups(map);
+}
+
+function recipesByWorkshop(ids) {
+  const map = new Map();
+  for (const id of ids) {
+    const x = catalog.recipe(id), at = catalog.workshop(x.at[0]);
+    const needs = x.in.map(([i, n]) => `${n} × ${title(catalog.item(i), i)}`);
+    if (x.any.length) needs.push('Zutat nach Wahl');
+    put(map, at?.de || at?.en || 'Ohne Werkstatt', { text: title(x.de || x.en ? x : catalog.item(x.out[0]?.[0]), id), title: needs.join(', ') });
+  }
+  return groups(map);
+}
+
 function renderFriendly() {
   const all = [...loaded.values()].map((x) => x.ent).filter(Boolean);
   const ch = all.find((e) => e.kind === 'character'), wo = all.find((e) => e.kind === 'world');
@@ -72,10 +121,12 @@ function renderFriendly() {
 
   // Tagebuch: left column world, right column character
   const named = wo ? [...new Set(Object.values(wo.names).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')) : [];
-  const boxes = wo ? wo.objects.filter((o) => o.kind === 'behaelter' || o.kind === 'schild') : [];
-  const byType = Object.entries(boxes.reduce((g, o) => ((g[o.art_de ?? 'Unbekannt'] ??= []).push(o), g), {}))
-    .sort(([a], [b]) => a.localeCompare(b, 'de'))
-    .map(([art, list]) => ({ label: art, badge: list.length, items: list.map((o) => o.name.replace(/\n+/g, ' ')).sort((a, b) => a.localeCompare(b, 'de')) }));
+  const signs = wo ? wo.objects.filter((o) => o.kind === 'schild').map((o) => ({ text: o.name.replace(/\n+/g, ' '), title: o.art_de || '' })) : [];
+  const section = (label, kinds, color) => {
+    const list = (wo?.containers || []).filter((c) => kinds.includes(c.kind));
+    if (!list.length) return null;
+    return { label, badge: list.length, color, children: numbered(list.map(boxNode).sort((a, b) => a.label.localeCompare(b.label, 'de'))) };
+  };
   if (wo) nodes.push({ label: 'Weltfortschritt', tab: 'tb', color: '#ffd27a', open: true, children: [
     mist('Quests', 'Dafür brauchen wir das Quest-Verzeichnis des Spiels.'),
     wo.world.flame_level != null ? { label: 'Die Flamme', badge: `Stufe ${wo.world.flame_level}`, color: '#ff9a5c',
@@ -83,15 +134,20 @@ function renderFriendly() {
     mist('Überlebende'),
     { label: 'Basen', badge: wo.bases.length, color: '#9fd36b',
       items: wo.bases.map((b, i) => ({ text: `${b.name ?? `Basis ${i + 1}`}${b.stufe ? ` · Stufe ${b.stufe}` : ""}`, title: b.mitte ? `${b.baugebiet_m} m Baugebiet, Mitte ${Math.round(b.mitte.x)} / ${Math.round(b.mitte.z)}, ${fmt(Math.round(b.size / 1024))} KB Bauwerk` : `${fmt(Math.round(b.size / 1024))} KB Bauwerk` })) },
-    { label: 'Truhen und Schilder', badge: boxes.length + ' mit Namen', color: '#f3d2a8',
-      title: 'Behälter und Schilder, denen du einen Namen gegeben hast', children: byType },
-  ] });
+    section('Truhen', ['chest'], '#f3d2a8'),
+    section('Werkstätten', ['station'], '#ffb27a'),
+    section('Tiere und Tröge', ['animal', 'trough'], '#bff5c6'),
+    section('Vitrinen', ['showcase'], '#e2c6ff'),
+    signs.length ? { label: 'Schilder', badge: signs.length, color: '#f3d2a8', items: signs } : null,
+  ].filter(Boolean) });
   if (ch) nodes.push({ label: 'Persönliches Wissen', tab: 'tb', color: '#c084fc', open: true, children: [
     { label: 'Wissen', badge: fmt(ch.knowledge?.known), color: '#e2c6ff', items: ch.knowledge ? [
       `${fmt(ch.knowledge.known)} Dinge kennst du`, `${fmt(ch.knowledge.seen)} hast du schon gesehen`, `${fmt(ch.knowledge.made)} hast du hergestellt`] : [] },
+    ch.knowledge ? { label: 'Gegenstände', badge: fmt(ch.knowledge.items.length), color: '#e2c6ff', title: 'Gegenstände, die du kennst', children: byClass(ch.knowledge.items) } : null,
+    ch.knowledge ? { label: 'Rezepte', badge: fmt(ch.knowledge.recipes.length), color: '#ffd27a', title: 'Rezepte, die du kennst', children: recipesByWorkshop(ch.knowledge.recipes) } : null,
     mist('Geschichten', 'Dafür brauchen wir das Tagebuch-Verzeichnis des Spiels.'),
     mist('Sets'), mist('Tutorial'),
-  ] });
+  ].filter(Boolean) });
 
   // Welt
   if (wo) nodes.push({ label: wo.world.name || 'Welt', tab: 'we', color: '#7fd1ff', open: true, children: [
@@ -104,18 +160,24 @@ function renderFriendly() {
   ].filter(Boolean) });
 
   // Charakter
-  const bySymbol = {};
+  const bySymbol = {}, inv = ch?.inventory;
   for (const m of ch?.markers || []) (bySymbol[m.symbol_name || 'Ohne Zuordnung'] ||= []).push(m);
   if (ch) nodes.push({ label: ch.character.name || 'Charakter', tab: 'ch', color: '#ff9a9a', open: true, children: [
     { label: 'Zuletzt gespeichert', badge: when(ch.character.saved_at) },
+    ...(inv ? [
+      { label: 'Ausrüstung', badge: inv.equipment.length, color: '#f3d2a8', items: inv.equipment.map((e) => ({
+        text: `${e.slot_de}: ${title(catalog.item(e.item_id), e.item_id)}`, title: catalog.item(e.item_id)?.en || '' })) },
+      { label: 'Inventar', badge: `${inv.bag.belegt} / ${inv.bag.plaetze}`, color: '#bff5c6', items: contents(inv.bag.slots) },
+      { label: 'Rucksack', badge: `${inv.backpack.belegt} / ${inv.backpack.plaetze}`, color: '#bff5c6', title: 'Zusätzliche Plätze durch den getragenen Rucksack', items: contents(inv.backpack.slots) },
+    ] : [mist('Rucksack')]),
     { label: 'Marker', badge: ch.markers.length, color: '#ffd27a', children: Object.entries(bySymbol)
       .sort((a, b) => b[1].length - a[1].length)
       .map(([sym, list]) => ({ label: sym, badge: list.length, items: list.map((m) => ({ text: m.text || '(ohne Text)', title: `${Math.round(m.x)} / ${Math.round(m.z)} m` })) })) },
     { label: 'Karte', badge: (ch.fog.revealed * 100).toFixed(1) + ' %' },
-    mist('Rucksack'), mist('Fähigkeiten'),
+    mist('Fähigkeiten'),
   ] });
 
-  nodes.push({ label: 'Über', color: '#9a9a9a', items: [`shroud-reader ${VERSION}`, 'Spielstände bleiben auf diesem Gerät.'] });
+  nodes.push({ label: 'Über', color: '#9a9a9a', items: [`shroud-reader ${VERSION}`, `Katalog: Enshrouded ${catalog.meta.version}, ${fmt(catalog.meta.items)} Gegenstände`, 'Spielstände bleiben auf diesem Gerät.'] });
   // Tagebuch: left column from the world, right column from the character; shown as soon as one is loaded.
   const tabs = [];
   if (wo) tabs.push({ id: 'we', label: 'Welt' });

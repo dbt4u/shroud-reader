@@ -52,17 +52,17 @@ gegen die Python-Auswertung geprüft · ◐ teilweise · ○ offen.
 
 ### 3.2 Entitäten
 
-| # | Entität | Spielstand | Stand 0.4.0 | Ziel v1 |
+| # | Entität | Spielstand | Stand 0.5.1 | Ziel v1 |
 |---|---|---|---|---|
 | 1 | Name, GUID, Speicherzeit | beide | ✓ | ✓ |
 | 2 | Marker (Farbe, Symbol, Text, Position) | Charakter | ✓ | ✓, alle Symbole benannt |
 | 3 | Nebelkarte | Charakter | ✓ | ✓, plus `fogAt(x, z)` |
 | 4 | Wissen (Kennungen mit Flags) | Charakter | ✓ | ✓ |
 | 5 | Geschichten, Sets, Tutorial | Charakter | ○ | ✓ über Katalog |
-| 6 | Rucksack und Ausrüstung | Charakter | ○ | ◐ |
+| 6 | Rucksack und Ausrüstung | Charakter | ✓ | ✓ |
 | 7 | Eigene Namen | Welt | ✓ | ✓ |
 | 8 | Basen | Welt | ✓ Name, Stufe, Lage, Baugebiet | ✓ |
-| 9 | Truhen und Werkstätten mit Inhalt | Welt | ✓ mit Gegenstandsliste, Typ benannt (Truhe, Werkstatt) | ✓ |
+| 9 | Truhen und Werkstätten mit Inhalt | Welt | ✓ vollständig, auch Tröge, Vitrinen, Tiere | ✓ |
 | 9a | Benannte Objekte (Basis, Behälter, Schild) | Welt | ✓ | ✓ |
 | 10 | Quests | Welt | ○ | ✓ über Katalog |
 | 11 | Flammenaltäre und Flammenstufe | Welt | ✓ Flammenstufe, Altäre über Basen | ✓ |
@@ -80,13 +80,26 @@ gegen die Python-Auswertung geprüft · ◐ teilweise · ○ offen.
 1. Flammenstufe: `world_metadata` u32 bei 53 und `miscellaneous` u8 bei 20, beide gleich. Verlauf der Testwelt 4, 6, 8; die Anzeige im Spiel entspricht dem Wert (BigOne zeigt 9, dort ist die Welt weiter). Gegenprobe mit einem BigOne-Spielstand steht aus.
 2. `entity_chunk00` beginnt mit der Bauplan-Palette: u16 n, n × GUID. Ein Objekt-Datensatz beginnt mit `00 20` und u16 Index in die Palette. Bei benannten Truhen und Schildern liegt der Marker 9 Byte vor dem Namensschlüssel, bei Werkstätten 31 bis 51 Byte vor dem Inventar.
 
-### 3.3 Kataloge von außen
+### 3.2c Behälter
 
-Die Library kennt nur Kennungen. Namen und Zuordnungen bekommt sie als
-optionale Kataloge, zum Beispiel `{ items, journal, quests }`. Wer Spieldaten
-besitzt, erzeugt sie selbst. Das Format beschreibt v1, Inhalte liefert das Repo
-nicht mit. Ohne Katalog bleibt die Kennung sichtbar, in der Flammenblut-Ansicht
-als „noch im Nebel“.
+1. Aufbau: u8 Reihen (je 8 Plätze), u8 Anzahl belegter Plätze, dann die Plätze. Je Platz: u8 Platz ab 0, u32 Gegenstand, u16 Menge, u8 Flags, dann Zusatzteile.
+2. Zusatzteile in dieser Reihenfolge: Flag 1 Stufe (1 Byte), 2 Haltbarkeit (8), 4 Füllstand (8), 0x10 Aufwertungen (2), 0x20 Juwel (5).
+3. Geprüft an 7 Weltständen: Jeder gefundene Behälter wird bis zum letzten Platz gelesen, kein unbekannter Gegenstand. Test in `test/containers.js`.
+4. Spielstände vor 1.0.2.4 vom November nutzen einen anderen Objekt-Marker. Inhalte werden gelesen, Name und Typ der Behälter noch nicht.
+
+### 3.2d Ausrüstung und Taschen
+
+1. Block `player_character`, nach einem Kopf mit wechselnder Länge: u32 Muster, je gesetztem Bit 0 bis 15 ein Platz der Ausrüstung, je Bit ab 16 ein u16 (Bedeutung offen).
+2. Danach für Tasche und Rucksack je u8 Reihen (8 Plätze) und u8 Anzahl, dann die Plätze der Tasche, dann die des Rucksacks. Aufbau der Plätze wie in 3.2c.
+3. Bit 0 bis 4 Aussehen (Kopf, Brust, Hände, Beine, Füße), 5 bis 9 Rüstung, 10 und 11 Ringe, 12 Schild, 13 Greifhaken, 14 Gleiter, 15 Rucksack. Bit 2 und 3 sind aus der Reihenfolge abgeleitet, in den Testständen nie belegt.
+4. Die feste Tasche hat 5 Reihen, der kleine Rucksack bringt 2, der große 4 dazu.
+
+### 3.3 Katalog
+
+`catalog/enshrouded.js` liefert Namen, Klassen, Baupläne und Rezepte und liegt im
+Repo. Er ist optional: Ohne Katalog bleibt die Kennung sichtbar. Für eine neue
+Spielversion baut `tools/catalog.mjs` ihn aus `ItemInfo.json` und
+`Relations.json` neu. Geschichten, Sets, Tutorial und Quests folgen.
 
 ## 4 API und Stabilität
 
@@ -135,10 +148,12 @@ was die Library liefert, und bleibt bewusst klein. Größere Anwendungen
 | 2 | 0.2 | Entitäten, Flammenblut-Ansicht, Härtung, Prüfsummen |
 | 3 | 0.3 | Basen mit Stufe und Lage, benannte Objekte, Typ-Hashes, Höhe (aus dem ersten Feedback) |
 | 4 | 0.4 | Flammenstufe, Bauplan-Palette, Truhen und Werkstätten benannt |
-| 5 | 0.5 | Kataloge von außen: Geschichten, Sets, Tutorial, Quests |
-| 6 | 0.6 | Einstellungen, Überlebende, Rucksack, Charakterbogen, soweit gedeutet |
+| 5 | 0.5 | Katalog mit Gegenständen, Bauplänen und Rezepten, Behälter vollständig, Rucksack und Ausrüstung |
+| 6 | 0.6 | Verstehen: Wo liegt es, was kann ich herstellen, was fehlt; Geschichten, Sets, Tutorial, Quests |
 | 7 | 0.7 | API-Feldnamen festlegen, Doku je Funktion (npm-Paket nur bei echter Nachfrage) |
-| 8 | 1.0 | stabile API, signierte Tags, erste Anwendung (basis-raster) läuft darauf |
+| 8 | 0.7.5 | Schaufenster: Welt und Charakter laden, „Was kann ich jetzt bauen, was fehlt, in welcher Truhe liegt es?“ |
+| 9 | 0.8 | Einstellungen, Überlebende, Charakterbogen, soweit gedeutet |
+| 10 | 1.0 | stabile API, signierte Tags, erste Anwendung (basis-raster) läuft darauf |
 
 ## 9 Abgrenzung
 

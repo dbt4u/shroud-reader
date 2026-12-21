@@ -1,6 +1,6 @@
 # Kanban - shroud-reader
 
-Stand: 2026-12-14
+Stand: 2026-12-21
 
 Requirement-Basis ist [spec-v1.md](../spec-v1.md), jede Karte nennt ihren Abschnitt.
 
@@ -16,8 +16,13 @@ Kanban
 ├── 2. Backlog
 │   ├── [T-14] (m) Im Spiel prüfen: Flammenstufe BigOne, Y-Nullpunkt, Objektpositionen
 │   ├── [T-13] (s) Kleinkram aus dem Feedback
-│   ├── [T-01] (m) 0.5: Kataloge von außen (Geschichten, Sets, Tutorial, Quests)
-│   ├── [T-02] (m) 0.6: Spielstand weiter deuten (Einstellungen, Überlebende, Rucksack, Charakterbogen)
+│   ├── [T-17] (m) 0.6: Verstehen: whereIs, canCraft, missingFor
+│   ├── [T-18] (m) 0.7.5: Schaufenster „Was kann ich jetzt bauen?“
+│   ├── [M-04] (s) Shroud-Words: item_ids als Liste je Text-ID ergänzen
+│   ├── [M-05] (s) Drei Truhen im Spiel gegen die Anzeige prüfen
+│   ├── [T-19] (s) Behälter in Spielständen vom November benennen
+│   ├── [T-01] (m) 0.6: Tagebuch-Katalog (Geschichten, Sets, Tutorial, Quests)
+│   ├── [T-02] (m) 0.8: Spielstand weiter deuten (Einstellungen, Überlebende, Charakterbogen)
 │   ├── [T-03] (s) 0.7: Feldnamen festlegen, Doku je Funktion
 │   ├── [T-05] (s) Hash-Feld im Blockverzeichnis klären
 │   ├── [M-02] (s) Force-Push-Sperre auf Codeberg prüfen
@@ -25,6 +30,8 @@ Kanban
 ├── 3. WIP
 ├── 4. Ready
 ├── 5. Done
+│   ├── [T-20] (m) 0.5.1: Ausrüstung, Tasche, Rucksack, Text-ID im Katalog
+│   ├── [T-16] (m) 0.5.0: Truhenfehler behoben, Katalog aus Spieldaten
 │   ├── [T-15] (m) 0.4.0: Flammenstufe, Bauplan-Palette, Truhen und Werkstätten benannt
 │   ├── [T-10] (m) Basen: Stufe, Lage, Name (FR-1)
 │   ├── [T-11] (m) Höhe Y überall (FR-1b)
@@ -52,15 +59,30 @@ Spec 3.2 Nr. 2 und 3. Hilfsfunktion `fogAt(x, z)` für Meterkoordinaten. Die vie
 ### [T-13] (s) Kleinkram aus dem Feedback
 1. `zstdFrame`: Größe ohne Angabe schon beim Entpacken begrenzen.
 2. Kommentar `knowledge`: Bit 2 „made“ ergänzen.
-3. `containers()`: Flag `0x10` klären.
+3. ~~`containers()`: Flag `0x10` klären~~ erledigt in 0.5.0 (Aufwertungen).
 4. README: `customNames` enthält Schildtexte mit Zeilenumbrüchen.
 5. `MARKER_SYMBOLS`: 4 Einträge mit `?` (siehe [T-07]).
 Feldsprache (FR Punkt 5) gehört zu [T-03]: Vorschlag API englisch ab 1.0. FR-4 und FR-5 gehören zu [T-02], Methode: zwei Spielstände mit genau einer Änderung vergleichen.
 
-### [T-01] (m) 0.5: Kataloge von außen (Geschichten, Sets, Tutorial, Quests)
-Spec 3.2 Nr. 5 und 10, Spec 3.3. Die Kennungen stehen im Wissen (`player_knowledge`). Namen und Zuordnung kommen aus Spieldaten (`JournalRegistryResource`) und Community-Listen, heute abgeglichen im Lab mit `Reiseberichte/Kyba/skripte/journal_abgleich.py`. Die Library nimmt dafür eine Zuordnungsliste von außen an, wie die Gegenstands-IDs für Truhen. Format festlegen, ohne Inhalte von Keen im Repo. Danach zeigt die Flammenblut-Ansicht diese Punkte wie im Tagebuch. Herkunft: Lab-Kanban [M-21].
+### [T-17] (m) 0.6: Verstehen: whereIs, canCraft, missingFor
+Auf Katalog und Behältern aufbauen. Werkstatt, Zubehör und Zutaten nach Wahl (`any`, `categories`) mitprüfen. Erste Messung: rund 600 von 1.698 bekannten Rezepten herstellbar, Obergrenze ohne diese Prüfungen und noch mit dem alten Truhenleser.
 
-### [T-02] (m) 0.6: Spielstand weiter deuten (Einstellungen, Überlebende, Rucksack, Charakterbogen)
+### [T-18] (m) 0.7.5: Schaufenster „Was kann ich jetzt bauen?“
+Welt und Charakter laden, Rezept wählen, fehlende Zutaten und ihre Truhe sehen. Kern der Nebeltüte. Braucht [T-17] und [T-03].
+
+### [M-04] (s) Shroud-Words: item_ids als Liste je Text-ID ergänzen
+Request https://lab.nrw/hedgedoc/2m_9K-tzTKSm2dzsQoIatg. Quelle: `text_id` in `catalog/enshrouded.js`. Liste, weil 442 Text-IDs mehrere Gegenstände benennen. Nützt dem ev-Skill, die Nebeltüte kann den Katalog direkt nehmen.
+
+### [M-05] (s) Drei Truhen im Spiel gegen die Anzeige prüfen
+Abnahmepunkt 3 aus demselben Request.
+
+### [T-19] (s) Behälter in Spielständen vom November benennen
+Anderer Objekt-Marker als `00 20`. Inhalte werden gelesen, Name und Typ fehlen.
+
+### [T-01] (m) 0.6: Tagebuch-Katalog (Geschichten, Sets, Tutorial, Quests)
+Spec 3.2 Nr. 5 und 10, Spec 3.3. Die Kennungen stehen im Wissen (`player_knowledge`). Namen und Zuordnung kommen aus Spieldaten (`JournalRegistryResource`) und Community-Listen, heute abgeglichen im Lab mit `Reiseberichte/Kyba/skripte/journal_abgleich.py`. Die Library nimmt dafür eine Zuordnungsliste von außen an, wie die Gegenstands-IDs für Truhen. Ergänzt `catalog/enshrouded.js`. Danach zeigt die Flammenblut-Ansicht diese Punkte wie im Tagebuch. Herkunft: Lab-Kanban [M-21].
+
+### [T-02] (m) 0.8: Spielstand weiter deuten (Einstellungen, Überlebende, Charakterbogen)
 Spec 3.2 Nr. 6, 11, 12, 13. `game_settings` (127 Byte, Reihenfolge wie Server-Config), Flammenstufe und Altäre, Überlebende (vermutlich `entity_chunk00`), Rucksack (`player_character`, 38 Gegenstände erkannt). Grundlage: Fragen 11 und 20 in `docs/tools/ksd-js-strukturen.md` im Lab. Herkunft: Lab-Kanban [M-22].
 
 ### [T-03] (s) 0.7: Feldnamen festlegen, Doku je Funktion
@@ -80,6 +102,12 @@ Spec 5 Nr. 6. Schlüssel (SSH oder GPG) bei Codeberg und GitHub hinterlegen, ab 
 ## [4] Ready
 
 ## [5] Done
+
+### [T-20] (m) 0.5.1: Ausrüstung, Tasche, Rucksack, Text-ID im Katalog
+Aus dem Request der Nebeltüte. Geprüft an 29 Charakterständen. Dazu `shroud-reader.html`, die Seite als eine Datei für den Doppelklick. Vor jedem Release `node tools/standalone.mjs` laufen lassen. Nimmt den Rucksack aus [T-02].
+
+### [T-16] (m) 0.5.0: Truhenfehler behoben, Katalog aus Spieldaten
+Quelle: Lab `data/keen/27234833` (ClassInfo, ItemInfo, Relations). Testwelt: 56 statt 32 Behälter, 707 statt 295 Plätze, 988 Gegenstände und 1.698 Rezepte im Wissen benannt. 1.546 Kennungen im Wissen sind noch offen, siehe [T-01]. Perks stehen noch nicht im Katalog.
 
 ### [T-15] (m) 0.4.0: Flammenstufe, Bauplan-Palette, Truhen und Werkstätten benannt
 Aus Re-Prio 2026-12-14. Quellen aus dem Dialog „Ev laden“: kbsns (Flammenstufe), Kombuchelada (Palette, names.json). Ersetzt Teil 1 von [T-14] und die Flamme aus [T-02].

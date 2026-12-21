@@ -5,7 +5,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
-const files = ['src/shroud-reader.js', 'vendor/fzstd.js'];
+const files = ['src/shroud-reader.js', 'catalog/enshrouded.js', 'vendor/fzstd.js'];
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
 const out = { version, algorithm: 'sha384', files: {} };
 for (const f of files) {

@@ -3,7 +3,10 @@
 // SPDX-License-Identifier: MIT
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readKsd, entities, KsdError, zstd } from '../src/node.js';
+import { readKsd, entities, openCatalog, KsdError, zstd } from '../src/node.js';
+import raw from '../catalog/enshrouded.js';
+
+const catalog = openCatalog(raw);
 
 const dir = process.argv[2], rounds = Number(process.argv[3] || 300);
 let seed = 42;
@@ -30,7 +33,7 @@ let ok = 0, rejected = 0, slow = 0;
 for (const s of samples) {
   for (let i = 0; i < rounds; i++) {
     const m = mutate(s), t = performance.now();
-    try { entities(readKsd(m, { zstd })); ok++; } catch (e) {
+    try { entities(readKsd(m, { zstd }), { catalog }); ok++; } catch (e) {
       if (!(e instanceof KsdError)) { console.error('crash:', e); process.exit(1); }
       rejected++;
     }

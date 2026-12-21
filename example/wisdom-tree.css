@@ -1,5 +1,5 @@
 /* Baum der Weisheit, SPDX-License-Identifier: MIT */
-.wt{--c:#bff5c6;border-left-width:3px!important;border-right-width:3px!important;position:fixed;right:10px;bottom:10px;z-index:3;box-sizing:border-box;min-width:180px;width:340px;max-width:calc(100vw - 20px);max-height:calc(100vh - 20px);overflow:auto;
+.wt{--c:#bff5c6;border-left-width:3px!important;border-right-width:3px!important;position:fixed;right:10px;top:10px;z-index:3;box-sizing:border-box;min-width:180px;width:340px;max-width:calc(100vw - 20px);max-height:calc(100vh - 20px);overflow:auto;
   background:rgba(17,17,17,.8);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);border:1px solid #7be08a;border-radius:8px;padding:8px 12px;color:#bff5c6;font:14px/1.35 system-ui,sans-serif}
 .wt-h{display:flex;align-items:center;justify-content:space-between;cursor:move;user-select:none;touch-action:none;margin:-4px -6px 6px;padding:2px 6px;border-bottom:1px solid #333}
 .wt-ti{flex:1;font-weight:700;font-size:20px;color:#ffd27a;letter-spacing:.5px}

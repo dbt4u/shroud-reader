@@ -74,7 +74,7 @@ export function createWisdomTree(host, opts = {}) {
   const place = (x, y) => {
     const r = el.getBoundingClientRect();
     x = Math.max(0, Math.min(innerWidth - r.width, x)); y = Math.max(0, Math.min(innerHeight - 40, y));
-    Object.assign(el.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' });
+    Object.assign(el.style, { left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto', maxHeight: Math.max(120, innerHeight - y - 10) + 'px' });
   };
   const pos = get(key + '-pos'); if (pos) place(...pos);
   const w = get(key + '-w'); if (w) el.style.width = w + 'px';
@@ -86,8 +86,9 @@ export function createWisdomTree(host, opts = {}) {
   // Anchor at left/top so width changes keep the panel where it is.
   const anchor = () => requestAnimationFrame(() => { const r = el.getBoundingClientRect(); place(r.left, r.top); });
   anchor();
+  addEventListener('resize', anchor);
   head.addEventListener('dblclick', () => {
-    Object.assign(el.style, { left: '', top: '', right: '', bottom: '', width: '' });
+    Object.assign(el.style, { left: '', top: '', right: '', bottom: '', width: '', maxHeight: '' });
     for (const k of ['-pos', '-w']) try { localStorage.removeItem(key + k); } catch { /* ignore */ }
     anchor();
   });

@@ -2,7 +2,7 @@
 // No dependencies. zstd decompression is passed in (see README).
 // SPDX-License-Identifier: MIT
 
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.1';
 
 /**
  * Safety limits. A save file is untrusted input: these caps keep broken or crafted
@@ -344,42 +344,138 @@ export function customNames(data) {
 }
 
 /**
- * Containers (chests, workstations) in entity_chunk00. Needs a set of valid item ids,
- * e.g. from a community item list, because records are found by pattern.
+ * Catalog of the game (catalog/enshrouded.js, or your own file from tools/catalog.mjs) with lookups.
+ * Every lookup returns null for an unknown id.
+ */
+export function openCatalog(raw) {
+  if (!raw?.items || !raw.classes) throw new TypeError('expected a catalog, see catalog/enshrouded.js');
+  const own = (o, k) => (o && Object.hasOwn(o, k) ? o[k] : null);
+  const pair = (x) => (x ? { de: x[0], en: x[1] } : null);
+  const item = (id) => {
+    const x = own(raw.items, id);
+    return x ? { id: Number(id), de: x[0], en: x[1], class: raw.classes[x[2]] ?? null, stack: x[3], rarity: x[4], tier: x[5], text_id: x[6] ?? null, debug: x[7] ?? null } : null;
+  };
+  let texts = null;
+  return {
+    meta: raw.meta,
+    has: (id) => Object.hasOwn(raw.items, id),
+    item,
+    /** Items named by a text id (the id used in the game's language tables, e.g. in shroud-words). Often more than one. */
+    byText: (id) => {
+      if (!texts) { texts = new Map(); for (const [k, x] of Object.entries(raw.items)) if (x[6] != null) texts.set(x[6], [...(texts.get(x[6]) ?? []), Number(k)]); }
+      return (texts.get(Number(id)) ?? []).map(item);
+    },
+    template: (guid) => { const id = own(raw.templates, guid); return id == null ? null : item(id); },
+    recipe: (id) => { const x = own(raw.recipes, id); return x ? { id: Number(id), any: [], at: [], props: [], ...x } : null; },
+    category: (id) => own(raw.categories, id),
+    workshop: (id) => pair(own(raw.workshops, id)),
+    prop: (id) => pair(own(raw.props, id)),
+  };
+}
+
+/** Bytes of the optional parts of a slot: 1 level · 2 durability, max · 4 fill level · 0x10 upgrades · 0x20 gem. */
+const SLOT_PARTS = [[0x01, 1], [0x02, 8], [0x04, 8], [0x10, 2], [0x20, 5]];
+const SLOT_FLAGS = 0x37;
+
+/** One slot at `q`: u8 place · u32 item id · u16 count · u8 flags · optional parts. Null when it cannot be one. */
+function readSlot(data, v, q) {
+  if (q + 8 > data.length) return null;
+  const flags = data[q + 7];
+  if (flags & ~SLOT_FLAGS) return null;
+  let end = q + 8;
+  for (const [bit, size] of SLOT_PARTS) if (flags & bit) end += size;
+  if (end > data.length) return null;
+  return { end, slot: { platz: data[q], item_id: v.getUint32(q + 1, true), anzahl: v.getUint16(q + 5, true), flags, stufe: flags & 1 ? data[q + 8] : null } };
+}
+
+/** `n` slots from `q` on, places rising and below `max`. */
+function readSlots(data, v, q, n, max) {
+  const slots = [];
+  for (let last = -1; slots.length < n;) {
+    const s = readSlot(data, v, q);
+    if (!s || s.slot.platz <= last || s.slot.platz >= max) return null;
+    slots.push(s.slot); last = s.slot.platz; q = s.end;
+  }
+  return { slots, end: q };
+}
+
+/** Equipment places by bit: worn for looks first, then worn for protection. */
+export const EQUIPMENT_SLOTS = [
+  { id: 'look_head', de: 'Aussehen Kopf' }, { id: 'look_chest', de: 'Aussehen Brust' }, { id: 'look_hands', de: 'Aussehen Hände' },
+  { id: 'look_legs', de: 'Aussehen Beine' }, { id: 'look_feet', de: 'Aussehen Füße' },
+  { id: 'head', de: 'Kopf' }, { id: 'chest', de: 'Brust' }, { id: 'hands', de: 'Hände' }, { id: 'legs', de: 'Beine' }, { id: 'feet', de: 'Füße' },
+  { id: 'ring_1', de: 'Ring 1' }, { id: 'ring_2', de: 'Ring 2' }, { id: 'shield', de: 'Schild' },
+  { id: 'hook', de: 'Greifhaken' }, { id: 'glider', de: 'Gleiter' }, { id: 'backpack', de: 'Rucksack' },
+];
+
+/**
+ * Equipment and bags of a character (block player_character). Layout after a head of varying size:
+ * u32 mask · one slot per set bit 0 to 15 (EQUIPMENT_SLOTS) · one u16 per set bit from 16 on ·
+ * for both bags u8 rows (8 places) · u8 number of slots · slots of the bag · slots of the backpack · a short tail.
+ * The second bag is the extra room of the worn backpack. Slots with count 0 are places the game keeps for an item.
+ */
+export function inventory(data) {
+  if (!data) return null;
+  const v = dv(data);
+  for (let p = 0; p + 8 <= data.length; p++) {
+    const mask = v.getUint32(p, true);
+    if (!(mask & 0xffff) || mask >>> 24) continue;
+    let q = p + 4, ok = true;
+    const equipment = [];
+    for (let bit = 0; bit < 16 && ok; bit++) {
+      if (!(mask >>> bit & 1)) continue;
+      const s = readSlot(data, v, q);
+      if (!s || !s.slot.anzahl || s.slot.platz !== equipment.length) { ok = false; break; }
+      equipment.push({ ...s.slot, slot: EQUIPMENT_SLOTS[bit].id, slot_de: EQUIPMENT_SLOTS[bit].de });
+      q = s.end;
+    }
+    if (!ok) continue;
+    for (let bit = 16; bit < 24; bit++) if (mask >>> bit & 1) q += 2;
+    if (q + 4 > data.length || !data[q]) continue;
+    const bags = [], heads = [[data[q], data[q + 1]], [data[q + 2], data[q + 3]]];
+    q += 4;
+    for (const [rows, n] of heads) {
+      const r = rows <= 16 && n <= rows * 8 ? readSlots(data, v, q, n, rows * 8) : null;
+      if (!r) break;
+      bags.push({ plaetze: rows * 8, belegt: r.slots.filter((s) => s.anzahl).length, slots: r.slots });
+      q = r.end;
+    }
+    if (bags.length === 2 && data.length - q < 64) return { equipment, bag: bags[0], backpack: bags[1] };
+  }
+  return null;
+}
+
+/**
+ * Containers in entity_chunk00: chests, workstations, troughs, showcases, animals with produce.
+ * Layout: u8 rows (8 places each) · u8 number of slots · slots.
+ * Slots: see readSlot.
+ * Magic chests and other named boxes carry a marker and are read without knowing any item.
+ * All others are found by their items and need `items` (Set, object or an opened catalog).
+ * Ids missing in `items` are kept and counted in `unbekannt`.
+ * `plaetze` is rows × 8, checked for chests; for stations and troughs it is only an upper bound.
  */
 export function containers(data, items, names = {}, extra) {
-  if (!data || !items) return [];
-  const palette = templates(data);
-  const has = (id) => (items.has ? items.has(id) : id in items);
-  const v = dv(data), out = [];
-  const slot = (p) => {
-    if (p + 8 > data.length) return null;
-    const id = v.getUint32(p, true);
-    if (!has(id)) return null;
-    const count = v.getUint16(p + 4, true), flags = data[p + 6];
-    if (flags & ~0x13) return null;
-    const q = p + 7 + (flags & 1 ? 3 : 0) + (flags & 2 ? 8 : 0);
-    return q < data.length ? { item_id: id, anzahl: count, flags, platz: data[q], len: q + 1 - p } : null;
+  if (!data) return [];
+  const palette = templates(data), v = dv(data), out = [];
+  const has = !items ? () => false : typeof items.has === 'function' ? (id) => items.has(id) : (id) => Object.hasOwn(items, id);
+  const read = (p) => {
+    const rows = data[p], n = data[p + 1];
+    if (rows < 1 || rows > 16 || n < 1 || n > rows * 8) return null;
+    const r = readSlots(data, v, p + 2, n, rows * 8);
+    return r && { rows, slots: r.slots, unknown: items ? r.slots.filter((s) => !has(s.item_id)).length : 0, end: r.end };
   };
-  for (let p = 11; p < data.length - 8;) {
-    const s = slot(p), typ = data[p - 3], cap = data[p - 2];
-    if (s && cap >= 1 && s.platz >= 1 && s.platz <= cap && typ >= 1 && typ <= 32) {
-      const key = data.subarray(p - 11, p - 3), slots = [];
-      let q = p, last = 0;
-      for (let r = slot(q); r && r.platz > last && r.platz <= cap; r = slot(q)) {
-        slots.push({ platz: r.platz, item_id: r.item_id, anzahl: r.anzahl, flags: r.flags });
-        last = r.platz; q += r.len;
-      }
-      const id = key.subarray(0, 6).some((x) => x) ? hex(key) : '@' + (p - 11);
-      const k = p - 11, tagged = k >= 5 && data[k - 5] === 0x09;
-      const typ_hash = tagged ? hex(data.subarray(k - 4, k)) : null;
-      const template = templateAt(data, k, palette) ?? CONTAINER_TYPES[typ_hash]?.guid ?? (typ === 2 ? stationTemplate(data, k, palette) : null);
-      const tn = templateName(template, extra), kind = TEMPLATES[template]?.kind ?? (typ === 2 ? 'station' : tagged ? 'chest' : null);
-      out.push({ id, name: names[hex(key)] ?? null, kind, typ, typ_hash, template, art: tn.en, art_de: tn.de, plaetze: cap, belegt: slots.length, slots, offset: p - 11 });
-      p = q;
-      continue;
-    }
-    p++;
+  for (let k = 2 + 16 * palette.length; k + 18 <= data.length; k++) {
+    // k: 8 byte name key, zero when there is no name
+    const tagged = k >= 9 && data[k - 5] === 0x09 && templateAt(data, k, palette) != null;
+    const c = read(k + 8);
+    if (!c || (!tagged && c.unknown === c.slots.length) || (!tagged && !items)) continue;
+    const key = hex(data.subarray(k, k + 8)), name = Object.hasOwn(names, key) ? names[key] : null;
+    const typ_hash = tagged ? hex(data.subarray(k - 4, k)) : null;
+    const template = tagged ? templateAt(data, k, palette) : recordTemplate(data, k + 8, palette);
+    const tn = templateName(template, extra);
+    out.push({ id: name != null || tagged ? key : '@' + k, name, kind: tn.kind ?? (tagged ? 'chest' : null), typ: c.rows, typ_hash, template, art: tn.en, art_de: tn.de,
+      plaetze: c.rows * 8, belegt: c.slots.length, unbekannt: c.unknown, slots: c.slots, offset: k });
+    k = c.end - 1;
   }
   return out;
 }
@@ -404,7 +500,7 @@ export const TEMPLATES = {
   'c57f0c12-9054-459a-a05b-c66a0cdfff24': { en: 'Grinding Stones', de: 'Schleifstein', kind: 'station' },
   '0f9e0a09-0010-44d3-8c72-8558ec5f7a34': { en: 'Blast Furnace', de: 'Hochofen', kind: 'station' },
   'a0f9182f-4db5-4c2a-b82d-4a6db0b0071d': { en: 'Smelter', de: 'Schmelze', kind: 'station' },
-  '7e4a8652-468b-4aa0-b954-039775e9e9b8': { en: 'Charcoal Kiln', de: 'Holzkohleofen', kind: 'station' },
+  '7e4a8652-468b-4aa0-b954-039775e9e9b8': { en: 'Charcoal Kiln', de: 'Kohle-Brennofen', kind: 'station' },
   '1cd1549d-4e80-4f7d-8fcc-50c229354979': { en: 'Laboratory', de: 'Labor', kind: 'station' },
   '0475005b-c1d9-4816-ad4d-94d9fffae417': { en: 'Alchemy Station', de: 'Alchemietisch', kind: 'station' },
   'a7f8bd1b-a9d3-4dbc-b1c2-b030c64de456': { en: 'Spinning Machine', de: 'Spinnmaschine', kind: 'station' },
@@ -432,19 +528,31 @@ function templateAt(data, k, palette) {
   return palette[data[k - 7] | (data[k - 6] << 8)] ?? null;
 }
 
-/** Workstations (container type byte 2) have no name key: nearest record marker within 64 bytes before. */
-function stationTemplate(data, k, palette) {
-  for (let q = k - 4; q >= Math.max(0, k - 64); q--) {
+/** Template of a container without a name: nearest record marker within 64 bytes before its row byte. */
+function recordTemplate(data, p, palette) {
+  for (let q = p - 4; q >= Math.max(0, p - 64); q--) {
     if (data[q] === 0x00 && data[q + 1] === 0x20) { const i = data[q + 2] | (data[q + 3] << 8); if (i < palette.length) return palette[i]; }
   }
   return null;
 }
 
+/** What a placed object is, from its catalog class. */
+const CLASS_KINDS = [
+  [/^BuildTools\/Storage/, 'chest'], [/^BuildTools\/Sign/, 'sign'], [/^BuildTools\/Collection/, 'showcase'],
+  [/^BuildTools\/Animal\/Farming/, 'animal'], [/^BuildTools\/Animal/, 'trough'], [/^BuildTools\/(Production|NPC)/, 'station'],
+];
+
+/** `extra`: opened catalog, or a plain map guid → name. */
 function templateName(guid, extra) {
-  if (!guid) return { en: null, de: null };
-  const t = TEMPLATES[guid], x = extra?.[guid];
-  const ext = Array.isArray(x) ? x[0] : x;
-  return { en: t?.en ?? ext ?? null, de: t?.de ?? null };
+  if (!guid) return { en: null, de: null, kind: null };
+  const t = Object.hasOwn(TEMPLATES, guid) ? TEMPLATES[guid] : null;
+  const c = typeof extra?.template === 'function' ? extra.template(guid) : null;
+  const x = !c && extra && Object.hasOwn(extra, guid) ? extra[guid] : null;
+  return {
+    en: t?.en ?? c?.en ?? (Array.isArray(x) ? x[0] : x) ?? null,
+    de: t?.de ?? c?.de ?? null,
+    kind: t?.kind ?? CLASS_KINDS.find(([re]) => re.test(c?.class ?? ''))?.[1] ?? null,
+  };
 }
 
 /**
@@ -514,27 +622,40 @@ export function namedObjects(ksd, names = customNames(block(ksd, 'custom_strings
   return out;
 }
 
-/** Character save as entities. */
-export function readCharacter(ksd) {
+/** What the known ids of the codex are: items and recipes from the catalog, the rest stays an id. */
+function resolveKnowledge(kn, catalog) {
+  if (!kn || !catalog) return kn;
+  const items = [], recipes = [], other = [];
+  kn.ids.forEach((id, i) => {
+    if (!(kn.flags[i] & 1)) return;
+    if (catalog.item(id)) items.push(id); else if (catalog.recipe(id)) recipes.push(id); else other.push(id);
+  });
+  return { ...kn, items, recipes, other };
+}
+
+/** Character save as entities. `opts.catalog`: opened catalog, sorts the codex into items and recipes. */
+export function readCharacter(ksd, opts = {}) {
   const cd = block(ksd, 'character_data');
   const name = cd ? lpString(cd, 5)?.text ?? null : null;
   return {
     kind: 'character',
     header: ksd.header,
     character: { name, guid: ksd.header.guid, saved_at: ksd.header.time },
+    inventory: inventory(block(ksd, 'player_character')),
     markers: markers(cd),
     fog: fogOfWar(ksd),
-    knowledge: knowledge(block(ksd, 'player_knowledge')),
+    knowledge: resolveKnowledge(knowledge(block(ksd, 'player_knowledge')), opts.catalog),
   };
 }
 
 /**
- * World save as entities. `opts.items`: Set or object of valid item ids (enables containers).
- * `opts.templates`: optional map template guid → name for templates not in TEMPLATES.
+ * World save as entities. `opts.catalog`: opened catalog, names items and objects and finds all containers.
+ * Without a catalog: `opts.items` (Set or object of valid item ids) and `opts.templates` (guid → name).
  */
 export function readWorld(ksd, opts = {}) {
   const meta = block(ksd, 'world_metadata');
   const names = customNames(block(ksd, 'custom_strings'));
+  const items = opts.catalog ?? opts.items, extra = opts.catalog ?? opts.templates;
   return {
     kind: 'world',
     header: ksd.header,
@@ -542,17 +663,17 @@ export function readWorld(ksd, opts = {}) {
       flame_level: flameLevel(ksd)?.level ?? null, flame_consistent: flameLevel(ksd)?.consistent ?? null },
     names,
     bases: bases(ksd, names),
-    objects: namedObjects(ksd, names, opts.templates),
+    objects: namedObjects(ksd, names, extra),
     templates: templates(block(ksd, 'entity_chunk00')),
-    containers: containers(block(ksd, 'entity_chunk00'), opts.items, names, opts.templates),
+    containers: containers(block(ksd, 'entity_chunk00'), items, names, extra),
     sections: ksd.blocks.map((x) => ({ name: x.name, type: x.type, size: x.size })),
   };
 }
 
 /** Entities for any save: character, world, or the plain blocks. */
-export function entities(ksd, opts) {
+export function entities(ksd, opts = {}) {
   const k = kind(ksd);
-  if (k === 'character') return readCharacter(ksd);
+  if (k === 'character') return readCharacter(ksd, opts);
   if (k === 'world') return readWorld(ksd, opts);
   return { kind: k, header: ksd.header, sections: ksd.blocks.map((x) => ({ name: x.name, type: x.type, size: x.size })) };
 }

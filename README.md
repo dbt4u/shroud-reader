@@ -12,27 +12,31 @@ Load a fixed release, never a branch, and let the browser check the hash. Each r
 <script type="importmap">
 {
   "imports": {
-    "shroud-reader": "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.4.0/src/shroud-reader.js",
-    "fzstd": "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.4.0/vendor/fzstd.js"
+    "shroud-reader": "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.5.1/src/shroud-reader.js",
+    "shroud-reader/catalog": "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.5.1/catalog/enshrouded.js",
+    "fzstd": "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.5.1/vendor/fzstd.js"
   },
   "integrity": {
-    "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.4.0/src/shroud-reader.js": "sha384-z+Bp8s5jC9sFEGHhR8x/wWtxz3MebaU3P2ozadtAn42AvO/uY+2FdrItoNdW28xw",
-    "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.4.0/vendor/fzstd.js": "sha384-/9U+PI4QddC9gB4/70Oc1Jky1kqgNYz0C+Bne06NjReFT5QhWw5R7nz2a+sIGmQ9"
+    "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.5.1/src/shroud-reader.js": "sha384-NQgCQ++odJF+b2/Vz0H6HmIOF36A8wxsqMBg4FaQS7J3T7hMyL6cH6d36LZrNf/1",
+    "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.5.1/catalog/enshrouded.js": "sha384-/srARmlNVI+hcWia4xRVNne/qdzsNEphyc8r1pNjQWU3z7ib/HQO6Z6JFLUtBI15",
+    "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.5.1/vendor/fzstd.js": "sha384-/9U+PI4QddC9gB4/70Oc1Jky1kqgNYz0C+Bne06NjReFT5QhWw5R7nz2a+sIGmQ9"
   }
 }
 </script>
 <script type="module">
-  import { readKsd, entities } from 'shroud-reader';
+  import { readKsd, entities, openCatalog } from 'shroud-reader';
+  import raw from 'shroud-reader/catalog';
   import { decompress } from 'fzstd';
   const save = readKsd(bytes, { zstd: decompress });
-  console.log(entities(save));
+  const catalog = openCatalog(raw);           // optional: names for items, objects and recipes
+  console.log(entities(save, { catalog }));
 </script>
 ```
 
 1. A tag can be moved, a hash cannot: if the file changes, the browser refuses it. Import-map integrity works in current Chrome, Firefox and Safari; older browsers ignore it.
 2. Even safer: copy `src/shroud-reader.js` (and `vendor/fzstd.js`) into your own project and check them against `integrity.json`.
 3. GitHub Pages and jsDelivr allow loading from other sites (CORS). Codeberg Pages does not, use it only for the example page.
-4. Pages must be served over http(s); browsers block modules from `file://`.
+4. Pages must be served over http(s); browsers block modules from `file://`. For use without a server take `shroud-reader.html`, the example page in one file (`node tools/standalone.mjs` rebuilds it).
 
 ## Security
 
@@ -93,18 +97,22 @@ Without a decoder you still get header, directory and raw blocks; compressed blo
 | 5 | `kind(save)` | `character`, `world`, `global` or `unknown` |
 | 6 | `strings(data, min)` | readable texts in a block |
 | 7 | `fogOfWar(save)` | `{ width, height, cells, revealed }` |
-| 8 | `entities(save, { items })` | what the game shows: `readCharacter` or `readWorld` |
-| 9 | `readCharacter(save)` | `{ character: { name }, markers, fog, knowledge }` |
-| 10 | `readWorld(save, { items, templates })` | `{ world: { name, flame_level }, names, bases, objects, templates, containers, sections }` |
+| 8 | `entities(save, { catalog })` | what the game shows: `readCharacter` or `readWorld` |
+| 9 | `readCharacter(save, { catalog })` | `{ character: { name }, inventory, markers, fog, knowledge }`; with a catalog `knowledge` lists `items`, `recipes`, `other` |
+| 10 | `readWorld(save, { catalog })` | `{ world: { name, flame_level }, names, bases, objects, templates, containers, sections }` |
 | 11 | `markers(data)` | map markers: colour, symbol, text, x, y, z (metres; y is 0 in all saves seen) |
 | 12 | `knowledge(data)` | codex ids with flags: known, made, seen |
 | 13 | `customNames(data)` | your own names for chests, altars and signs (sign texts may contain line breaks) |
-| 14 | `containers(data, items)` | chests and workstations with slots, `kind` (`chest`, `station`), `template`, `art` and `art_de`; needs a set of valid item ids |
+| 14 | `containers(data, catalog)` | chests, workstations, troughs, showcases and animals with `kind`, `art`, `art_de`, `plaetze`, `belegt` and `slots: [{ platz, item_id, anzahl, stufe }]`; without a catalog only named chests |
 | 15 | `bases(save, names)` | per base: name, guid, level (`stufe` 1 to 4), `min`, `max`, `mitte` in metres, edge length `baugebiet_m` |
 | 16 | `namedObjects(save)` | every named object with `kind`: `basis`, `behaelter`, `schild` or null, plus `template`, `art`, `art_de` |
 | 17 | `flameLevel(save)` | `{ level, consistent }`: flame level of the world, stored twice in the save |
 | 18 | `templates(data)` | template (blueprint) guids of entity_chunk00; objects point into this list |
 | 19 | `TEMPLATES`, `CONTAINER_TYPES` | known templates (chests, signs, workstations) with English and German name; pass more as `opts.templates` |
+| 20 | `inventory(data)` | `{ equipment, bag, backpack }` of a character; equipment carries `slot` and `slot_de`, slots with `anzahl` 0 are places kept for an item |
+| 21 | `openCatalog(raw)` | `item(id)` (with `text_id` and `debug`), `byText(textId)`, `template(guid)`, `recipe(id)`, `category(id)`, `workshop(id)`, `prop(id)`, `has(id)`, `meta`; null for unknown ids |
+
+New game version: `node tools/catalog.mjs <folder with ItemInfo.json and Relations.json>`.
 
 Coordinates: x and z in metres, the same system as the markers. y is height in metres; its zero point is not known yet, so compare heights only with each other.
 

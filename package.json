@@ -1,6 +1,6 @@
 {
   "name": "shroud-reader",
-  "version": "0.4.0",
+  "version": "0.5.1",
   "description": "Read Enshrouded save files (.ksd) in the browser and in Node. No dependencies.",
   "type": "module",
   "main": "src/node.js",
@@ -10,13 +10,15 @@
       "browser": "./src/shroud-reader.js",
       "node": "./src/node.js",
       "default": "./src/shroud-reader.js"
-    }
+    },
+    "./catalog": "./catalog/enshrouded.js"
   },
   "bin": {
     "shroud-reader": "src/cli.js"
   },
   "files": [
     "src",
+    "catalog",
     "LICENSE",
     "NOTICE.md"
   ],
@@ -40,6 +42,7 @@
     "url": "https://codeberg.org/ClairLibre/shroud-reader/issues"
   },
   "scripts": {
-    "test": "node test/test.js test && node test/fuzz.js test"
+    "build": "node tools/integrity.js && node tools/standalone.mjs",
+    "test": "node test/containers.js && node test/test.js test && node test/fuzz.js test"
   }
 }

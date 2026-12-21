@@ -27,4 +27,10 @@ German names in `TEMPLATES` are the in-game names (via the shroud-words dictiona
 
 Enshrouded is a trademark of Keen Games GmbH. shroud-reader is an independent
 community project and is not affiliated with, endorsed or sponsored by Keen Games.
-It contains no game files. It reads save files that players create themselves.
+It reads save files that players create themselves.
+
+## Game data
+
+`catalog/enshrouded.js` holds names, classes, templates and recipes from Enshrouded.
+They are (c) Keen Games GmbH and not covered by the MIT License of this project.
+They are included so that fans can understand their own saves.
