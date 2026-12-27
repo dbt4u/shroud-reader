@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.2 - 2026-12-27
+
+Fixed:
+
+1. `markers()` was off by one: text, colour and symbol of a marker were given with the position of the next marker. The first entry was a phantom without text, the last marker was missing. The number of markers was right all the same, so it went unnoticed.
+2. The position stands before its text, and the block states the number of markers. `markers()` now reads this number. Checked against two saves with 185 and 227 markers, every marker has a known symbol.
+3. `offset` of a marker now points to its position.
+
+New:
+
+4. `test/markers.js`: test with built data, runs without a save file.
+
 ## 0.5.1 - 2026-12-21
 
 Answers the request of the Nebeltüte for item ids. First release with the catalog; 0.5.0 was not published on its own.

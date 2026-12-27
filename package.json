@@ -1,6 +1,6 @@
 {
   "name": "shroud-reader",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Read Enshrouded save files (.ksd) in the browser and in Node. No dependencies.",
   "type": "module",
   "main": "src/node.js",
@@ -43,6 +43,6 @@
   },
   "scripts": {
     "build": "node tools/integrity.js && node tools/standalone.mjs",
-    "test": "node test/containers.js && node test/test.js test && node test/fuzz.js test"
+    "test": "node test/markers.js && node test/containers.js && node test/test.js test && node test/fuzz.js test"
   }
 }

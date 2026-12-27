@@ -3,7 +3,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-aTU45bC+ynjYBNswsquZKb+HQiXDmsJu1PgFKGotTiQ='; style-src 'sha256-GlkKn2O738a7CY+80CWSw/nDKdMXOObWw9xEKrDX7k8='; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-N4HmQURegdkoQvozAkfU4H3RBWUfFmb9ve66HFMAKLo='; style-src 'sha256-GlkKn2O738a7CY+80CWSw/nDKdMXOObWw9xEKrDX7k8='; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>shroud-reader</title>
 <style>
@@ -861,7 +861,7 @@ const $reader = (() => {
 // No dependencies. zstd decompression is passed in (see README).
 // SPDX-License-Identifier: MIT
 
-const VERSION = '0.5.1';
+const VERSION = '0.5.2';
 
 /**
  * Safety limits. A save file is untrusted input: these caps keep broken or crafted
@@ -1145,28 +1145,31 @@ const MARKER_SYMBOLS = {
 };
 
 /**
- * Map markers from character_data. Records follow each other without gaps:
- * u8 colour · u32 symbol · u8 text length · text · i64 x · i64 y (height) · i64 z (32.32 fixed point).
+ * Map markers from character_data: u32 count at 9 + name length + 50, then the records without gaps:
+ * i64 x · i64 y (height) · i64 z (32.32 fixed point) · u8 colour · u32 symbol · u8 text length · text.
+ * The position comes first, the text belongs to the position before it.
  * In all saves seen so far the game writes y = 0; a marker with height is kept and reported with `y`.
  */
 function markers(data) {
-  if (!data) return [];
+  if (!data || data.length < 9) return [];
   const v = dv(data), out = [];
-  const nameLen = v.getUint32(5, true);
-  let i = 9 + nameLen + 48;
-  while (i + 30 <= data.length) {
-    const colour = data[i], len = data[i + 5], e = i + 6 + len;
-    if (e + 24 > data.length) break;
+  const start = 9 + v.getUint32(5, true) + 50;
+  if (start + 4 > data.length) return out;
+  const count = v.getUint32(start, true);
+  let i = start + 4;
+  while (out.length < count && i + 30 <= data.length) {
+    const colour = data[i + 24], len = data[i + 29], e = i + 30 + len;
+    if (e > data.length) break;
     let text;
-    try { text = utf8(data.subarray(i + 6, e)); } catch { break; }
-    const x = Number(v.getBigInt64(e, true)) / 2 ** 32;
-    const y = Number(v.getBigInt64(e + 8, true)) / 2 ** 32;
-    const z = Number(v.getBigInt64(e + 16, true)) / 2 ** 32;
+    try { text = utf8(data.subarray(i + 30, e)); } catch { break; }
+    const x = Number(v.getBigInt64(i, true)) / 2 ** 32;
+    const y = Number(v.getBigInt64(i + 8, true)) / 2 ** 32;
+    const z = Number(v.getBigInt64(i + 16, true)) / 2 ** 32;
     if (!(colour < 8 && Math.abs(y) < 2 ** 14 && x > 0 && z > 0 && x < 2 ** 14 && z < 2 ** 14)) break;
-    const symbol = hex(data.subarray(i + 1, i + 5));
+    const symbol = hex(data.subarray(i + 25, i + 29));
     out.push({ nr: out.length + 1, farbe: colour, symbol, symbol_name: MARKER_SYMBOLS[symbol] ?? null,
       text, x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000, z: Math.round(z * 1000) / 1000, offset: i });
-    i = e + 24;
+    i = e;
   }
   return out;
 }

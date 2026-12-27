@@ -12,14 +12,14 @@ Load a fixed release, never a branch, and let the browser check the hash. Each r
 <script type="importmap">
 {
   "imports": {
-    "shroud-reader": "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.5.1/src/shroud-reader.js",
-    "shroud-reader/catalog": "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.5.1/catalog/enshrouded.js",
-    "fzstd": "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.5.1/vendor/fzstd.js"
+    "shroud-reader": "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.5.2/src/shroud-reader.js",
+    "shroud-reader/catalog": "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.5.2/catalog/enshrouded.js",
+    "fzstd": "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.5.2/vendor/fzstd.js"
   },
   "integrity": {
-    "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.5.1/src/shroud-reader.js": "sha384-NQgCQ++odJF+b2/Vz0H6HmIOF36A8wxsqMBg4FaQS7J3T7hMyL6cH6d36LZrNf/1",
-    "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.5.1/catalog/enshrouded.js": "sha384-/srARmlNVI+hcWia4xRVNne/qdzsNEphyc8r1pNjQWU3z7ib/HQO6Z6JFLUtBI15",
-    "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.5.1/vendor/fzstd.js": "sha384-/9U+PI4QddC9gB4/70Oc1Jky1kqgNYz0C+Bne06NjReFT5QhWw5R7nz2a+sIGmQ9"
+    "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.5.2/src/shroud-reader.js": "sha384-KmEZrqY3WaRkZn/XpqDWl8xA7LkOTkc+g16jJdYWwXhjqU7SnjAIdYlM0/YMvRuW",
+    "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.5.2/catalog/enshrouded.js": "sha384-/srARmlNVI+hcWia4xRVNne/qdzsNEphyc8r1pNjQWU3z7ib/HQO6Z6JFLUtBI15",
+    "https://cdn.jsdelivr.net/gh/dbt4u/shroud-reader@v0.5.2/vendor/fzstd.js": "sha384-/9U+PI4QddC9gB4/70Oc1Jky1kqgNYz0C+Bne06NjReFT5QhWw5R7nz2a+sIGmQ9"
   }
 }
 </script>
