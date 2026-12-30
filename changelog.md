@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.3 - 2026-12-30
+
+New:
+
+1. `progress()` and `readCharacter().progress`: level, experience within the level and learned skills with rank.
+2. `points`: skill points earned, spent and free. The save does not store them; they follow from level, knowledge and the costs in the skill tree of Enshrouded 1.0.2.4. Checked against 18 saves of one character from level 1 to 50: spent never exceeds earned, and matches it exactly in seven of them.
+3. `classes`: skill points spent per class, the twelve classes of the skill tree plus `core`. The class follows from the position in the tree; eleven nodes between two classes are assigned by hand.
+4. `attributes`: attribute points from learned skills. The final values are not in the save; the flame level of the world adds 1 per level gained, food and buffs are not included.
+5. `test/progress.js`: test with built data, runs without a save file.
+
 ## 0.5.2 - 2026-12-27
 
 Fixed:
